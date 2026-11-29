@@ -40,6 +40,7 @@ npm run typecheck
 
 ## Documentation
 
+- Development direction / portfolio roadmap: `docs/direction/reserve.md`
 - Product brief: `docs/briefs/reserve.md`
 - System model: `docs/architecture/system-model.md`
 - MVP plan: `docs/plans/reserve-mvp.md`
