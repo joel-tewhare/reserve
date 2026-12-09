@@ -38,6 +38,10 @@ npm test
 npm run typecheck
 ```
 
+## Formal allocation check
+
+`npm run verify:allocation` checks a finite TLA+ model in a one-shot container. It does not start the application or the PostgreSQL tests. The model result, the implementation tests, and the assumptions that connect them are stated separately in `verification/allocation/ASSUMPTIONS.md`.
+
 ## Documentation
 
 - Development direction / portfolio roadmap: `docs/direction/reserve.md`

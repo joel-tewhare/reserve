@@ -1,5 +1,5 @@
 Status: living
-Related: docs/briefs/reserve.md, docs/briefs/booking-experience.md, docs/investigations/vip-booking-priority.md
+Related: docs/briefs/reserve.md, docs/briefs/booking-experience.md, docs/investigations/vip-booking-priority.md, docs/investigations/selective-formal-verification.md
 
 ## Intent
 
@@ -14,6 +14,8 @@ Application technology direction: TypeScript, React, and Node.js.
 Persistence technology direction: PostgreSQL is required. Practical familiarity with concurrent connections, transactions, locking, and database-enforced integrity is a primary educational objective—not an interchangeable persistence detail.
 
 Longer direction: local-first execution with AWS-oriented architecture so genuine application behaviour can later run against infrastructure that corresponds to AWS services. v1 does not require AWS services. Local containerised PostgreSQL may be used where it aids reproducibility and future infrastructure correspondence.
+
+Engineering assurance has two complementary parts: automated tests of the implementation against PostgreSQL, and a finite formal model of allocation safety. The model is not a visitor-facing control, and a successful model check is not a proof of the implementation.
 
 ## Capabilities
 
@@ -40,6 +42,41 @@ VIP is an orchestration sequencing policy, not a reserved inventory pool, altern
 
 Reveal personal outcome and wider booking results in approachable language, with optional expandable engineering evidence. Communicate when VIP priority was applied. Distinguish expected availability rejections from unexpected errors and uncertain outcomes. Reconcile reservation counts, allocated ticket quantities, and remaining inventory against authoritative state. Outcome views and evidence remain associated with the experiment that produced them, including the recorded booking policy; ordinary navigation does not silently reset inventory.
 
+### Selective formal verification
+
+Check a finite TLA+ model of one-event allocation with pinned TLC, as a local engineering check beside the PostgreSQL tests.
+
+One configuration: capacity 2, and three distinct requests with quantities 1, 1, and 2. Further configurations are outside this boundary.
+
+Two specifications:
+
+- **Uncoordinated.** A request may observe current availability and later commit its full quantity from that snapshot after another request has committed.
+- **Protected.** Observing availability and committing or refusing are one transition. That transition is the abstraction of the current allocator: the event-row lock and the surrounding transaction. It can commit a request that fits and refuse a request that does not.
+
+The model keeps two distinct pieces of state: a committed total, and an outcome for each request. The total is updated by transitions. It is not defined as the sum of committed requests, so agreement between them is a real property.
+
+Request quantities are the fixed positive integers 1, 1, and 2. A transition adds either nothing or exactly one still-pending request’s full quantity. No transition adds a prefix of a quantity, subtracts from the total, or changes a request’s quantity. All-or-nothing allocation is that commit rule. Positive quantities are that fixed configuration.
+
+Safety properties, in every reachable state of this finite instance:
+
+- The committed total is at most capacity.
+- The committed total is at least 0.
+- Every request quantity is a positive integer.
+- Each request commits or refuses at most once, and does not do both.
+- A refused request contributes nothing to the committed total.
+- A committed request contributes exactly its full quantity.
+- The committed total equals the sum of the quantities of committed requests.
+
+The capacity bound is the property the uncoordinated specification is expected to violate. The other safety properties hold for both specifications.
+
+The protected specification must reach a committed quantity-2 request, a state in which both quantity-1 requests are committed, and a refusal of a request that does not fit. TLC finding those states is the check. A hand-written example trace is not. A check that never allocates or never refuses does not pass.
+
+The protected specification assumes: one transaction holds the event-row lock from the capacity read through the insert or the decision not to insert; every reservation insert for that event takes that lock; a throw inside the transaction rolls back; a refusal inserts no reservation; capacity stays constant during the run. Those assumptions are recorded with the specifications. The model does not prove PostgreSQL’s lock implementation. A result for this configuration is not a result for every capacity.
+
+Reassess the correspondence before treating the model as current when transaction boundaries, locking, reservation writers, rollback behaviour, or capacity assumptions change.
+
+VIP precedence, shuffle fairness, and liveness are outside this model. The allocator, the schema, and the booking experience stay as they are.
+
 ## Boundaries
 
 - **Client:** expresses reservation intent, experiment conditions, and selected booking policy; presents progressive context, outcomes, and evidence projections.
@@ -49,6 +86,7 @@ Reveal personal outcome and wider booking results in approachable language, with
 - **External seams not crossed (v1):** live AWS APIs/accounts, real payment processors, commercial third-party ticketing APIs, permanent cloud hosting, VIP membership/auth entitlement systems.
 - **AWS-oriented intent (not v1 delivery):** application behaviour and boundaries should remain substitutable toward corresponding AWS-backed infrastructure later; local infrastructure substitutes infrastructure, not application behaviour. Emulation, simulation, and genuine cloud deployment must remain distinguishable in documentation and claims.
 - **Out of scope for VIP:** reserved VIP inventory pools, customer authentication/membership, priority-queue infrastructure, temporary holds, payments, messaging, AWS integration.
+- **Formal verification:** a local batch check of the finite allocation model. Pinned TLC runs in a dedicated one-shot container, then the container is removed. It is not part of the client, not a host Java install, not a CI job, and not a runtime service beside PostgreSQL.
 
 ## Invariants
 
@@ -72,6 +110,7 @@ Reveal personal outcome and wider booking results in approachable language, with
 - **Projections:** booking UI views of inventory, personal outcomes, aggregate experiment results, and engineering evidence. Stale, optimistic, or transport-failed UI must not be treated as proof of allocation success or failure, nor of which policy governed a completed run.
 - **Experiment evidence:** derived from executed reservation requests under the recorded policy, plus reconciliation against operational truth after the run.
 - **Historical experiment records:** runs created before booking-policy persistence are interpreted as **standard** policy (the only policy that existed). Schema evolution should preserve that meaning (e.g. default/backfill `standard`).
+- **Formal model:** an assurance artefact for one finite abstraction of allocation. It does not own inventory, reservations, or experiment outcomes. PostgreSQL remains operational truth when the model and the database disagree.
 
 ## Contracts
 
@@ -88,3 +127,13 @@ Comprehensive recovery, reconciliation workflows, or idempotent retry product be
 The booking policy for an experiment (`standard` | `vip`) is validated by the server and persisted with the experiment run before competing work is interpreted under that policy.
 
 Client VIP toggle state expresses intent only. Completed outcome presentation and engineering evidence must derive the applied policy from recorded run metadata (with pre-policy historical runs treated as `standard`), not from the current UI toggle.
+
+### Formal verification claim
+
+Three statements stay distinct in the verification note, the local command’s result, and any portfolio wording:
+
+1. **Model.** For capacity 2 and requests 1, 1, and 2, TLC shows the expected inventory-bound violation of the uncoordinated specification, and shows that the protected specification satisfies the safety properties above and can reach the required allocation and refusal states. This holds under the assumptions recorded with the specifications.
+2. **Implementation tests.** `npm test` against PostgreSQL covers the implementation behaviours those tests actually run.
+3. **Correspondence review.** After a change to transaction boundaries, locking, reservation writers, rollback, or capacity assumptions, a person checks that the protected specification still abstracts the allocator. Until that review, a previous TLC success is not evidence about the changed program.
+
+The local command succeeds only in the expected pattern: the uncoordinated specification reports the inventory-bound violation, and the protected specification reports no safety violation while TLC has found its required states. A parse error, a bad configuration, a checker failure, or a runtime failure is a failed command on either specification. An uncoordinated run in which the inventory bound holds is also a failed command. An uncoordinated failure of one of the other safety properties is a failed command, not the expected demonstration. A protected-model success does not prove `allocation.ts` or PostgreSQL.
