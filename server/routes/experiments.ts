@@ -1,7 +1,9 @@
 import { Router } from 'express'
 import { StatusCodes } from 'http-status-codes'
+import { AdmissionError } from '../db/admission.ts'
 import {
   EXPERIMENT_LIMITS,
+  ExperimentIncompleteError,
   parseBookingPolicy,
   runConcurrentReservationExperiment,
   validateExperimentConfig,
@@ -43,6 +45,23 @@ router.post('/runs', async (req, res, next) => {
 
     res.status(StatusCodes.CREATED).json(result)
   } catch (error) {
+    if (error instanceof AdmissionError) {
+      res.status(StatusCodes.CONFLICT).json({
+        message:
+          'A new experiment cannot start while demonstration admission is not idle.',
+        outcomeKind: 'admission_refused',
+      })
+      return
+    }
+    if (error instanceof ExperimentIncompleteError) {
+      res.status(StatusCodes.SERVICE_UNAVAILABLE).json({
+        message: error.message,
+        outcomeKind: 'uncertain',
+        admissionState: error.admissionState,
+        personalOutcome: error.personalOutcome,
+      })
+      return
+    }
     next(error)
   }
 })

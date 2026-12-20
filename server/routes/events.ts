@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { StatusCodes } from 'http-status-codes'
-import { resetDemoEvent, DEMO_EVENT_ID } from '../db/seed.ts'
+import { AdmissionError } from '../db/admission.ts'
+import { ordinaryResetDemoEvent, DEMO_EVENT_ID } from '../db/seed.ts'
 import { getEventInventory } from '../domain/inventory.ts'
 
 const router = Router()
@@ -20,10 +21,18 @@ router.get('/demo', async (_req, res, next) => {
 
 router.post('/demo/reset', async (_req, res, next) => {
   try {
-    await resetDemoEvent()
+    await ordinaryResetDemoEvent()
     const inventory = await getEventInventory(DEMO_EVENT_ID)
     res.json({ event: inventory })
   } catch (error) {
+    if (error instanceof AdmissionError) {
+      res.status(StatusCodes.CONFLICT).json({
+        message:
+          'Ordinary reset is refused while the demonstration is admitted or blocked.',
+        outcomeKind: 'admission_refused',
+      })
+      return
+    }
     next(error)
   }
 })

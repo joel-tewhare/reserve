@@ -35,26 +35,42 @@ export type ExperimentConfig = {
   bookingPolicy: BookingPolicy
 }
 
+type OutcomeIdentity = {
+  processIdentity?: string
+  serviceIdentity?: string
+}
+
 export type ExperimentRequestOutcome =
-  | {
+  | ({
       kind: RequesterKind
       status: 'allocated'
       reservationId: string
       quantity: number
-    }
-  | {
+    } & OutcomeIdentity)
+  | ({
       kind: RequesterKind
       status: 'rejected'
       reason: 'insufficient_inventory' | 'invalid_quantity'
       quantity: number
       available: number
-    }
-  | {
+    } & OutcomeIdentity)
+  | ({
       kind: RequesterKind
       status: 'error'
       quantity: number
       message: string
+    } & OutcomeIdentity)
+  | {
+      kind: RequesterKind
+      status: 'uncertain'
+      quantity: number
+      message: string
     }
+
+export type PersonalOutcome = Extract<
+  ExperimentRequestOutcome,
+  { kind: 'interactive' }
+>
 
 export type Reconciliation = {
   capacity: number

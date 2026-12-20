@@ -1,7 +1,7 @@
 Status: living
 Related: docs/briefs/reserve.md, docs/briefs/booking-experience.md, docs/briefs/reproducible-application-infrastructure.md, docs/briefs/distributed-application-execution.md, docs/investigations/vip-booking-priority.md, docs/investigations/selective-formal-verification.md, docs/investigations/reproducible-application-infrastructure.md, docs/investigations/distributed-application-execution.md
 
-Implemented sections below describe the running system. The distributed application execution sections are accepted governing architecture. They are not yet implemented.
+Implemented sections below describe the running system, including distributed application execution.
 
 ## Intent
 
@@ -90,7 +90,7 @@ Provide a local, self-contained application environment that another developer c
 - Separate frontend, API and PostgreSQL services, orchestrated locally with Docker Compose.
 - Production-oriented application images for that reproducible path. Development watch processes are not the reproducible runtime.
 - Host-based development remains a first-class engineering path beside the containerised environment.
-- Official nginx stable serves the built frontend and reverse-proxies `/api` to the single API service. It is not load balancing or distributed execution.
+- Official nginx stable serves the built frontend and reverse-proxies `/api`. Distributed execution extends that proxy to passively distribute `/api` across two API instances.
 - Node 24 LTS is the host and application runtime. Official PostgreSQL 16 continues; this capability does not upgrade the database major version.
 - Dedicated one-shot database initialisation, separate from PostgreSQL readiness, API runtime execution and explicit demonstration reset.
 - Isolated implementation-test database ownership on the same PostgreSQL service.
@@ -102,11 +102,11 @@ Provide a local, self-contained application environment that another developer c
 
 PostgreSQL remains operational truth. Application containers do not become reservation authorities.
 
-Current implemented behaviour: Compose `web`, `api`, `db` and one-shot `db-init`; host Vite and API development against loopback PostgreSQL; Node `--env-file` configuration with no silent database fallback; separate liveness and readiness; isolated `reserve_test` implementation database; nginx as the production UI runtime. Image provenance is recorded in `docs/architecture/runtime-provenance.md`.
+Current implemented behaviour: Compose `web`, `api-1`, `api-2`, `db` and one-shot `db-init`; host Vite and API development against loopback PostgreSQL; Node `--env-file` configuration with no silent database fallback; separate liveness and readiness; isolated `reserve_test` implementation database; nginx as the production UI runtime and Compose `/api` distributor. Image provenance is recorded in `docs/architecture/runtime-provenance.md`.
 
 ### Distributed application execution
 
-Accepted architecture. Not yet implemented.
+Implemented capability.
 
 Demonstrate genuine distributed reservation execution across application-instance boundaries.
 
@@ -131,12 +131,12 @@ Demonstrate genuine distributed reservation execution across application-instanc
 - **AWS-oriented intent (not v1 delivery):** application behaviour and boundaries should remain substitutable toward corresponding AWS-backed infrastructure later; local infrastructure substitutes infrastructure, not application behaviour. Emulation, simulation, and genuine cloud deployment must remain distinguishable in documentation and claims.
 - **Out of scope for VIP:** reserved VIP inventory pools, customer authentication/membership, priority-queue infrastructure, temporary holds, payments, messaging, AWS integration.
 - **Formal verification:** a local batch check of the finite allocation model. Pinned TLC runs in a dedicated one-shot container, then the container is removed. It is not part of the client, not a host Java install, not a CI job, and not a runtime service beside PostgreSQL.
-- **Local runtime boundary:** the reproducible environment is Compose `web`, `api`, `db`, and a one-shot initialisation responsibility. The host engineering path may still run Vite and the API on the host against loopback PostgreSQL. Formal verification remains outside both application start paths and independent of both databases.
-- **Frontend container:** official nginx stable serves the built booking UI and reverse-proxies `/api` to the single API service. It does not own inventory, reservation outcomes or booking-policy authority.
-- **Configuration boundary:** host processes use the documented local environment mechanism. Container processes receive Compose-injected configuration. Images do not bake demonstration credentials as a substitute for runtime configuration. Application configuration uses `DATABASE_URL` and `PORT`. Test configuration uses a distinct explicit test database setting. No external secrets.
+- **Local runtime boundary:** the reproducible environment is Compose `web`, `api-1`, `api-2`, `db`, and a one-shot initialisation responsibility. The host engineering path may still run Vite and the API on the host against loopback PostgreSQL. Formal verification remains outside both application start paths and independent of both databases.
+- **Frontend container:** official nginx stable serves the built booking UI and passively distributes `/api` to the configured API instances. It does not own inventory, reservation outcomes or booking-policy authority.
+- **Configuration boundary:** host processes use the documented local environment mechanism. Container processes receive Compose-injected configuration. Images do not bake demonstration credentials as a substitute for runtime configuration. Application configuration uses `DATABASE_URL`, `PORT`, `SERVICE_IDENTITY` and `RESERVATION_HTTP_BASE`. Test configuration uses a distinct explicit test database setting. No external secrets.
 - **Database ownership:** one PostgreSQL service holds the demonstration database and the implementation-test database. A second PostgreSQL service is out of scope.
 
-Accepted distributed-execution boundaries. Not yet implemented:
+Distributed-execution boundaries:
 
 - **Browser:** expresses booking intent and presents outcomes. It does not construct competing demand, assign instance identity, or own experiment authority.
 - **nginx:** serves the built UI and passively distributes `/api` to the configured API instances. It does not own inventory, reservation outcomes, booking policy, experiment admission, or readiness-aware routing.
@@ -167,7 +167,7 @@ Accepted distributed-execution boundaries. Not yet implemented:
 - Ordinary implementation testing does not erase demonstration reservations or experiment evidence.
 - Implementation tests may initialise and reset only their dedicated database. They must not silently fall back to the demonstration database.
 
-Accepted distributed-execution invariants. Not yet implemented:
+Distributed-execution invariants:
 
 - Every API instance allocates through the same transactional allocator protocol.
 - Experiment competing demand is issued as independent HTTP reservation requests, not as direct allocator calls.
@@ -195,7 +195,7 @@ Accepted distributed-execution invariants. Not yet implemented:
 - **Historical experiment records:** runs created before booking-policy persistence are interpreted as **standard** policy (the only policy that existed). Schema evolution should preserve that meaning (e.g. default/backfill `standard`).
 - **Formal model:** an assurance artefact for one finite abstraction of allocation. It does not own inventory, reservations, or experiment outcomes. PostgreSQL remains operational truth when the model and the database disagree.
 
-Accepted distributed-execution authority. Not yet implemented:
+Distributed-execution authority:
 
 - **Inventory and reservations:** PostgreSQL committed state, written only through the allocator.
 - **Experiment construction, policy, concurrency and reconciliation:** the accepting orchestrator.
@@ -235,7 +235,7 @@ The local command succeeds only in the expected pattern: the uncoordinated speci
 Implemented.
 
 - **Liveness:** the API process can answer `/api/v1/health`. This does not establish PostgreSQL availability or successful initialisation.
-- **Readiness:** the API can reach PostgreSQL and the required schema and demonstration event are present. Readiness reflects those actual conditions, not merely process availability. Readiness failure is reported honestly. The booking environment is not treated as operational merely because a process is listening.
+- **Readiness:** the API can reach PostgreSQL and the required schema, demonstration event and demonstration admission record are present. Readiness reflects those actual conditions, not merely process availability. An `admitted` or `blocked` demonstration is not by itself an infrastructure readiness failure. Readiness failure is reported honestly. The booking environment is not treated as operational merely because a process is listening.
 - If PostgreSQL is unavailable at start, initialisation and API startup fail rather than proceeding. If PostgreSQL becomes unavailable later, reservation requests fail honestly and readiness no longer holds.
 
 ### Database initialisation
@@ -251,8 +251,8 @@ Separate responsibilities:
 
 Rules:
 
-- Initialisation waits for PostgreSQL readiness, then applies the existing idempotent schema migration and upserts the demonstration event.
-- Initialisation is safely repeatable and does not delete reservations or experiment runs.
+- Initialisation waits for PostgreSQL readiness, then applies the existing idempotent schema migration, inserts the demonstration event and idle admission row if absent, and updates demonstration name and capacity only while admission is idle.
+- Initialisation is safely repeatable and does not delete reservations or experiment runs. Repeated initialisation does not overwrite `admitted` or `blocked` admission, run association or capability hash, and does not change event capacity in a way that would invalidate an admitted or blocked experiment.
 - API startup, in both the containerised path and the retained host path, occurs only after successful initialisation. The API process does not own schema migration.
 - Initialisation failure is reported honestly and prevents the application from being treated as ready.
 - Explicit reset remains a separate operation. Reset may migrate, then restore known demonstration conditions. Ordinary start and restart do not reset.
@@ -275,7 +275,7 @@ Implemented.
 
 Implemented. Digests are recorded in `docs/architecture/runtime-provenance.md`.
 
-- Frontend web runtime: official nginx stable, used only to serve the built UI and reverse-proxy `/api` to the single API service.
+- Frontend web runtime: official nginx stable, used to serve the built UI and reverse-proxy `/api`. Distributed execution extends that proxy with an upstream of the two API instances.
 - API and initialisation runtime: official Node 24 Debian slim image.
 - Database: official PostgreSQL 16 image, continuing the current major version and preserving existing persistent demonstration data.
 - Pin each image by multi-architecture index digest after confirming `linux/arm64` and `linux/amd64` are present. Do not pin floating tags such as `latest`, `stable`, `24` or `16-alpine`.
@@ -287,7 +287,7 @@ Implemented. Digests are recorded in `docs/architecture/runtime-provenance.md`.
 
 ### Distributed execution topology
 
-Accepted architecture. Not yet implemented.
+Implemented.
 
 Compose demonstration topology:
 
@@ -304,7 +304,7 @@ Host path: Vite proxies `/api` to the single host API. The host orchestrator iss
 
 ### Reservation HTTP contract
 
-Accepted architecture. Not yet implemented.
+Implemented.
 
 The existing reservation endpoint remains unrelated direct reservation activity.
 
@@ -328,7 +328,7 @@ This is local demonstration distinction, not production authentication.
 
 ### Demonstration admission and reset
 
-Accepted architecture. Not yet implemented. Durable PostgreSQL admission uses `idle`, `admitted` and `blocked`.
+Implemented. Durable PostgreSQL admission uses `idle`, `admitted` and `blocked`.
 
 Allocation safety and experiment isolation are distinct. The event-row lock serialises allocation. It does not admit experiments, protect reset, or stop unrelated writers.
 
@@ -357,11 +357,11 @@ Admission states:
 
 If orchestration terminates unexpectedly, admission remains `admitted` or becomes `blocked`. Automatic crash detection is not required. A new experiment or ordinary reset must not silently proceed.
 
-Successful experiment reservations remain associated with the admitted run. Reconciliation remains authoritative against PostgreSQL and is meaningful because admission excludes conflicting writers for the run.
+Successful experiment reservations remain associated with the admitted run. Reconciliation remains authoritative against PostgreSQL and is meaningful because admission excludes conflicting writers for the run. When an experiment resets at start, event-wide reservation counts and ticket quantities must balance before admission returns to idle. When it does not reset, existing reservations are counted with this run’s reservations and ticket quantities. Those two measurements stay distinct. Failed reconciliation leaves admission blocked.
 
 ### Exceptional restoration
 
-Accepted architecture. Not yet implemented.
+Implemented.
 
 Ordinary reset and exceptional restoration are distinct.
 
@@ -384,8 +384,8 @@ Restoration is an explicit operator action. It is not performed by a running API
 Restoration procedure:
 
 1. Stop every API process that can still allocate: Compose `api-1` and `api-2`, or the host API on the host path.
-2. Stopping those processes ends their database sessions. PostgreSQL then concludes outstanding reservation transactions by commit already completed, or by rollback of uncommitted work. After the processes are stopped, no Reserve API process remains able to allocate.
-3. Perform demonstration reset and invalidate the previous orchestration capability and admitted-run association.
+2. Stopping those processes ends their database sessions. PostgreSQL then concludes outstanding reservation transactions by commit already completed, or by rollback of uncommitted work. After the processes are stopped, no Reserve API process remains able to allocate. The restoration command still refuses to proceed while any other database session remains connected. That session check is a point-in-time observation, not a permanent exclusion guarantee. Allocating API processes must not be restarted during restoration.
+3. Perform demonstration reset and invalidate the previous orchestration capability and admitted-run association, under exclusive admission coordination.
 4. Return admission to `idle` only after that reset has completed.
 5. Restart the API processes.
 
@@ -393,13 +393,13 @@ Stale experiment requests cannot affect restored inventory: after restoration th
 
 PostgreSQL persistence is preserved. Restoration resets demonstration rows. It does not delete the database volume or treat ordinary restart as reset.
 
-If restoration fails or is interrupted, admission remains non-idle. Inventory is not treated as restored, and ordinary reset remains refused. The failure is reported honestly. The human may retry the same restoration procedure. No automatic recovery workflow is introduced.
+If restoration fails before commit and persistent state still shows `admitted` or `blocked`, the failure is reported as a confirmed unsuccessful restoration. If the connection is lost around commit, or persistent state cannot be established, the outcome is uncertain. Restoration is not reported as successful, and ordinary operation is not resumed, until actual persistent admission and demonstration state have been established. The human may retry the same restoration procedure. No automatic recovery workflow is introduced.
 
 CLI, Compose and UI ordinary reset all consult the same admission authority and cannot bypass `admitted` or `blocked`.
 
 ### Standard and VIP sequencing under HTTP demand
 
-Accepted architecture. Not yet implemented.
+Implemented.
 
 Standard: the orchestrator issues personal and generated HTTP reservation requests without a completion barrier favouring the visitor. Concurrent admission remains genuine. No guaranteed fairness or arrival order is claimed.
 
@@ -409,7 +409,7 @@ If the personal VIP request outcome is uncertain, generated competitors are not 
 
 ### Failure, retry and readiness
 
-Accepted architecture. Not yet implemented.
+Implemented.
 
 - Liveness remains distinct from readiness.
 - nginx open-source distribution can use passive upstream failure detection. Active HTTP readiness checks are not claimed.
@@ -423,7 +423,7 @@ Accepted architecture. Not yet implemented.
 
 ### Instance identity and evidence
 
-Accepted architecture. Not yet implemented.
+Implemented.
 
 Configured service identity, such as `api-1`, `api-2` or the host API, names the intended process slot. Process-lifetime identity names the actual running process that handled a request. A restarted `api-1` is the same configured service and a different process lifetime.
 
@@ -444,11 +444,11 @@ nginx passive distribution does not claim that traffic was sent only to ready in
 
 ### Formal verification correspondence
 
-Accepted assessment. The existing finite allocation model and claim boundary remain. Not yet reassessed against a distributed implementation.
+Reassessed against the distributed implementation. The existing finite allocation model and claim boundary remain.
 
-If every instance continues to insert reservations only through the current allocator, with the same transaction, event-row lock, rollback and refusal semantics, represented allocation behaviour is unchanged. Instance count, nginx routing, orchestration, admission and VIP sequencing remain outside the model.
+Every production reservation insert still goes through `allocateWithClient`, with the same event-row lock, rollback and refusal semantics. Production HTTP paths now lock demonstration admission before that event-row lock, in the same transaction. Instance count, nginx routing, orchestration, admission and VIP sequencing remain outside the model.
 
-Correspondence must be reassessed before relying on a previous TLC success, because reservation requests would move from in-process calls to HTTP handlers. The allocator protocol is intended to stay the same. Reset remains an inventory mutation, now refused while a demonstration is admitted or blocked, which supports the constant-capacity assumption during a modelled allocation run.
+Reset remains an inventory mutation and is refused while a demonstration is admitted or blocked, which supports the constant-capacity assumption during a modelled allocation run.
 
 The existing model must not be used to claim verification of nginx routing, distributed orchestration, experiment admission, VIP sequencing or operational failure recovery.
 
@@ -456,9 +456,7 @@ No new formal verification capability is proposed.
 
 ### Distributed verification expectations
 
-Accepted verification expectations. Not yet established as implementation evidence.
-
-This capability would need evidence of:
+Implementation evidence has been recorded in `docs/closeouts/distributed-application-execution.md`. The expected evidence remains:
 
 - existing allocator and policy regression tests
 - independent HTTP reservation execution

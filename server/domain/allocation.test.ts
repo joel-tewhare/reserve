@@ -1,22 +1,32 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { pool } from '../db/pool.ts'
 import { migrate } from '../db/migrate.ts'
-import { DEMO_EVENT_CAPACITY, DEMO_EVENT_ID, resetDemoEvent } from '../db/seed.ts'
+import {
+  DEMO_EVENT_CAPACITY,
+  DEMO_EVENT_ID,
+  restoreTestDatabase,
+} from '../db/seed.ts'
 import { allocateReservation } from './allocation.ts'
 import { getEventInventory } from './inventory.ts'
 import { runConcurrentReservationExperiment } from './experiments.ts'
 import { reconcileEvent, summariseOutcomes } from './reconcile.ts'
+import {
+  startTestHttpServer,
+  stopTestHttpServer,
+} from '../test/http-server.ts'
 
 describe('reservation allocation against PostgreSQL', () => {
   beforeAll(async () => {
     await migrate()
+    await startTestHttpServer()
   })
 
   beforeEach(async () => {
-    await resetDemoEvent()
+    await restoreTestDatabase()
   })
 
   afterAll(async () => {
+    await stopTestHttpServer()
     await pool.end()
   })
 
@@ -139,6 +149,9 @@ describe('reservation allocation against PostgreSQL', () => {
         result.reconciliation.remainingInventory,
     ).toBe(DEMO_EVENT_CAPACITY)
     expect(result.personalOutcome).not.toBeNull()
+    expect(result.evidence.independentHttpRequests).toBe(true)
+    expect(result.evidence.issuedRequestCount).toBe(81)
+    expect(result.evidence.processIdentities.length).toBeGreaterThan(0)
   })
 
   it('allows oversubscribed demand and resolves scarcity via allocation', async () => {
@@ -219,13 +232,15 @@ describe('reservation allocation against PostgreSQL', () => {
     expect(result.summary.successfulReservationCount).toBe(5)
     expect(result.summary.allocatedTicketQuantity).toBe(5)
     expect(result.correctness.noOversell).toBe(true)
+    expect(result.reconciliation.successfulReservationCount).toBe(6)
+    expect(result.reconciliation.allocatedTicketQuantity).toBe(DEMO_EVENT_CAPACITY)
+    expect(result.reconciliation.successfulReservationCount).not.toBe(
+      result.reconciliation.allocatedTicketQuantity,
+    )
 
     const inventory = await getEventInventory()
     expect(inventory?.allocatedTickets).toBe(DEMO_EVENT_CAPACITY)
     expect(inventory?.availableTickets).toBe(0)
+    expect(inventory?.successfulReservationCount).toBe(6)
   })
 })
-
-
-
-

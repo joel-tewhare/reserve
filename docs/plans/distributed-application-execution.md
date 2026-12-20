@@ -1,5 +1,5 @@
 Work: distributed-application-execution
-Status: draft
+Status: accepted
 Related: docs/briefs/distributed-application-execution.md, docs/architecture/system-model.md, docs/investigations/distributed-application-execution.md
 Supersedes: none
 

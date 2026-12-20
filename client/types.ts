@@ -36,6 +36,12 @@ export type PersonalOutcome =
       quantity: number
       message: string
     }
+  | {
+      kind: 'interactive'
+      status: 'uncertain'
+      quantity: number
+      message: string
+    }
 
 export type ExperimentResult = {
   experimentRunId: string
@@ -55,6 +61,7 @@ export type ExperimentResult = {
     availabilityRejectionCount: number
     invalidQuantityRejectionCount: number
     unexpectedErrorCount: number
+    uncertainOutcomeCount?: number
   }
   reconciliation: {
     capacity: number
@@ -69,5 +76,17 @@ export type ExperimentResult = {
     noOversell: boolean
     balances: boolean
     unexpectedErrorCount: number
+  }
+  evidence?: {
+    independentHttpRequests: boolean
+    issuedRequestCount: number
+    authoritativeOutcomeCount: number
+    uncertainOutcomeCount: number
+    orchestratorServiceIdentity: string
+    processIdentities: string[]
+    serviceIdentities: string[]
+    participatingProcessCount: number
+    moreThanOneProcessParticipated: boolean
+    recordedPolicy: BookingPolicy
   }
 }

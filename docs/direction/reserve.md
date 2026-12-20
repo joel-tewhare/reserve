@@ -47,7 +47,7 @@ The following capabilities are **implemented in the repository** and supported b
 - Three-stage ticket booking experience (choose event → booking conditions → outcome), with optional expandable engineering evidence.
 - Authoritative PostgreSQL inventory as operational truth.
 - Transactional, all-or-nothing reservation allocation (`SELECT … FOR UPDATE`, committed allocation or authoritative rejection).
-- Genuine concurrent reservation demand (interactive request + generated competitors as real allocation calls).
+- Genuine concurrent reservation demand (interactive request + generated competitors as independent HTTP reservation requests).
 - Configurable demand and concurrency, with resource-protection limits independent of inventory.
 - Support for oversubscribed demand; scarcity resolved by allocation, not by blocking experiments.
 - Standard non-preferential booking (shuffle + concurrent admission).
@@ -56,13 +56,13 @@ The following capabilities are **implemented in the repository** and supported b
 - Inventory reconciliation and engineering evidence derived from executed runs and PostgreSQL state.
 - Automated verification of core engineering guarantees (`npm test` against the isolated PostgreSQL test database; `npm run typecheck`).
 - Selective formal verification of a finite allocation model (`npm run verify:allocation`).
-- Reproducible local application infrastructure: Compose `web`, `api`, PostgreSQL and one-shot initialisation, plus the retained host Vite and API development path.
+- Reproducible local application infrastructure: Compose `web`, PostgreSQL and one-shot initialisation, plus the retained host Vite and API development path.
+- Distributed application execution: two identical Compose API instances, nginx passive distribution, exclusive PostgreSQL admission, and explicit human restoration.
 
 ### Documented intentions (not yet implemented as product capabilities)
 
 Examples that appear in briefs, system-model longer direction, or this roadmap—but are **not** present as verified application features:
 
-- Multiple API instances, load balancing, or distributed execution topology.
 - Temporary holds, expiry, simulated payments, messaging workers.
 - AWS SDK integrations, service emulation, or CDK-defined AWS infrastructure.
 - AI-assisted travel insights or organiser information preview.
@@ -90,13 +90,13 @@ The foundational capability is established. Subsequent work should preserve and,
 
 The local reproducible application environment is implemented: separate frontend, API and PostgreSQL services, retained host development, and local-first execution without external accounts, API credentials or paid services for the default portfolio path.
 
-Further exploration in this area, if pursued later, would remain subject to the established workflow. This document does not extend that completed capability into distributed execution or cloud deployment.
+Further exploration in this area, if pursued later, would remain subject to the established workflow. This document does not extend that completed capability into cloud deployment.
 
 ### 3. Distributed application execution
 
-Explore multiple application instances, shared PostgreSQL authority, reverse proxies and load balancing, independent request execution, cross-instance concurrency, resource contention, distributed coordination, and process failure/recovery.
+Implemented for the accepted local demonstration: two API instances, shared PostgreSQL authority, nginx passive distribution, independent HTTP reservation requests, exclusive demonstration admission, and explicit human restoration.
 
-Existing reservation guarantees should remain valid as execution becomes distributed.
+Further work in this area, including retries, idempotency, durable recovery, active load balancing, and production failure handling, remains proposed.
 
 ### 4. Reservation lifecycle and reliability
 
@@ -335,7 +335,7 @@ A potential subsequent progression is:
 
 1. Selective formal verification of the established reservation system. Implemented.
 2. Reproducible application infrastructure. Implemented.
-3. Distributed application execution and AWS-oriented infrastructure. Proposed.
+3. Distributed application execution. Implemented. AWS-oriented infrastructure remains proposed.
 4. AI-assisted travel insights, potentially driving asynchronous service integration.
 5. Optional event organiser information and integration preview.
 6. Further reservation lifecycle, reliability and production engineering exploration.
