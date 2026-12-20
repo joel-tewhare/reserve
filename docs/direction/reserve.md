@@ -54,18 +54,17 @@ The following capabilities are **implemented in the repository** and supported b
 - Optional VIP-first booking through orchestration sequencing (interactive allocation completes before competitors are admitted).
 - Persisted experiment conditions and booking policy on experiment runs (historical runs without policy treated as `standard`).
 - Inventory reconciliation and engineering evidence derived from executed runs and PostgreSQL state.
-- Automated verification of core engineering guarantees (`npm test` against live PostgreSQL; `npm run typecheck`).
-- Local PostgreSQL infrastructure via Docker Compose (`db` service); app runs locally with Node/Vite against that database.
+- Automated verification of core engineering guarantees (`npm test` against the isolated PostgreSQL test database; `npm run typecheck`).
+- Selective formal verification of a finite allocation model (`npm run verify:allocation`).
+- Reproducible local application infrastructure: Compose `web`, `api`, PostgreSQL and one-shot initialisation, plus the retained host Vite and API development path.
 
 ### Documented intentions (not yet implemented as product capabilities)
 
 Examples that appear in briefs, system-model longer direction, or this roadmap—but are **not** present as verified application features:
 
-- Full application containerisation / multi-service local stack beyond the Postgres container.
 - Multiple API instances, load balancing, or distributed execution topology.
 - Temporary holds, expiry, simulated payments, messaging workers.
 - AWS SDK integrations, service emulation, or CDK-defined AWS infrastructure.
-- Formal verification artefacts (Quint/TLA+ or similar).
 - AI-assisted travel insights or organiser information preview.
 - Browser-hosted static portfolio preview app or recorded demo gallery as a shipped product surface.
 
@@ -89,9 +88,9 @@ The foundational capability is established. Subsequent work should preserve and,
 
 ### 2. Reproducible infrastructure
 
-Evolve Reserve towards a self-contained, locally reproducible application environment without external accounts, API credentials or paid services for the default portfolio path.
+The local reproducible application environment is implemented: separate frontend, API and PostgreSQL services, retained host development, and local-first execution without external accounts, API credentials or paid services for the default portfolio path.
 
-Explore: Docker images and containers, Docker Compose, application containerisation, networking, environment configuration, persistent storage, reproducible startup/shutdown, and local infrastructure isolation.
+Further exploration in this area, if pursued later, would remain subject to the established workflow. This document does not extend that completed capability into distributed execution or cloud deployment.
 
 ### 3. Distributed application execution
 
@@ -160,11 +159,9 @@ Distinguish architectural correspondence from verified AWS compatibility.
 
 ### B. Selective formal verification
 
-Explore formal verification as an additional engineering assurance practice alongside existing automated testing.
+A bounded TLC check of the established transactional allocation model is implemented. Further formal-verification work, if pursued, remains exploratory.
 
-Begin with a bounded model of Reserve’s established transactional allocation and concurrency behaviour. Investigate suitable tools such as Quint or TLA+.
-
-Potential areas include:
+Potential later areas include:
 
 - Formal representation of system states and transitions
 - Mathematical expression of architectural invariants
@@ -336,9 +333,9 @@ The current educational review takes priority before further capability developm
 
 A potential subsequent progression is:
 
-1. Selective formal verification of the established reservation system.
-2. Reproducible application infrastructure.
-3. Distributed application execution and AWS-oriented infrastructure.
+1. Selective formal verification of the established reservation system. Implemented.
+2. Reproducible application infrastructure. Implemented.
+3. Distributed application execution and AWS-oriented infrastructure. Proposed.
 4. AI-assisted travel insights, potentially driving asynchronous service integration.
 5. Optional event organiser information and integration preview.
 6. Further reservation lifecycle, reliability and production engineering exploration.

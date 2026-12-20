@@ -7,7 +7,7 @@ Supersedes: none
 
 Reserve can start as a local Compose environment of nginx, one API, PostgreSQL 16 and a one-shot initialisation job, while the host Vite and API path remains available.
 
-The API no longer migrates or seeds on ordinary startup. Initialisation upserts the demonstration event and does not reset. Explicit reset remains a separate operation. `/api/v1/health` stays liveness. `/api/v1/ready` reflects PostgreSQL reachability and the demonstration event. Implementation tests use `reserve_test` and refuse missing or demonstration-targeting configuration. Documented host configuration is loaded. PostgreSQL is published on host loopback only. The unused Express production static-serving path is removed.
+The API no longer migrates or seeds on ordinary startup. Initialisation upserts the demonstration event and does not reset. Explicit reset remains a separate operation. `/api/v1/health` stays liveness. `/api/v1/ready` reflects PostgreSQL reachability, the required application schema, and demonstration-event presence. Implementation tests use `reserve_test` and refuse missing or demonstration-targeting configuration. Documented host configuration is loaded. PostgreSQL is published on host loopback only. The unused Express production static-serving path is removed.
 
 No application dependency versions were upgraded. Node 24 is declared as the runtime. Image digests are recorded in `docs/architecture/runtime-provenance.md`.
 
@@ -54,6 +54,7 @@ Liveness and readiness:
 
 - After the pool error-listener fix, stopping PostgreSQL left the API running. `/api/v1/health` returned 200 `{"ok":true}`. `/api/v1/ready` returned 503 `{"ok":false}`.
 - After PostgreSQL became healthy again, readiness returned 200 without a new initialisation run. The experiment id remained.
+- Closeout review found that the first readiness check confirmed PostgreSQL reachability and demonstration-event presence, which implied the `events` table but did not confirm `reservations`, `experiment_runs` or `booking_policy`. Readiness now queries those required relations. On the isolated test database, readiness was true with the complete schema and demonstration event, and false when `reservations` was dropped, when `booking_policy` was dropped, or when the demonstration event was removed. Demonstration records were not used for those destructive schema checks.
 
 Test isolation:
 
@@ -63,6 +64,7 @@ Test isolation:
 - A `localhost` URL that still named database `reserve` was refused.
 - After those negative checks, the demonstration experiment id and 21 reservations were unchanged.
 - `npm test` on Node 24: 15 tests passed, including 8 PostgreSQL allocation tests. `reserve_test` existed afterwards. Demonstration experiment id, reservation count and personal reservation id were unchanged.
+- After the readiness schema check, `npm test` on Node 24 passed 19 tests, including the 4 readiness cases. Demonstration experiment id, reservation count and personal reservation id remained unchanged. `npm run typecheck` passed.
 
 Other commands:
 
@@ -78,8 +80,8 @@ Inferred, not separately observed:
 ## Remaining limitations
 
 - `linux/amd64` images were not executed.
-- Image builds reported existing npm audit findings. No unrelated dependency upgrade was made.
-- Direction notes in `docs/direction/reserve.md` still describe the earlier hybrid runtime.
+- Image builds reported existing npm audit findings. No unrelated dependency upgrade was made. Closeout review recorded 7 findings on the full install: 4 critical and 3 moderate, all in development tooling. `npm audit --omit=dev` reported 0. The production API runtime install does not include those packages. nginx serves the built UI. The findings were already present in the unchanged lockfile. Compatible fixes are not available without major upgrades of Vite, Vitest or esbuild, which this capability excluded.
+- Direction notes in `docs/direction/reserve.md` now record the completed reproducible infrastructure capability and keep later distributed, AWS, lifecycle and portfolio work as proposed.
 - This closeout does not merge the feature branch or start the educational exercise.
 
 ## Architecture
