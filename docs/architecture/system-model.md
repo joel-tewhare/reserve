@@ -1,4 +1,4 @@
-Status: draft
+Status: living
 Related: docs/briefs/reserve.md, docs/briefs/booking-experience.md, docs/briefs/reproducible-application-infrastructure.md, docs/investigations/vip-booking-priority.md, docs/investigations/selective-formal-verification.md, docs/investigations/reproducible-application-infrastructure.md
 
 ## Intent
@@ -15,7 +15,7 @@ Persistence technology direction: PostgreSQL is required. Practical familiarity 
 
 Longer direction: local-first execution with AWS-oriented architecture so genuine application behaviour can later run against infrastructure that corresponds to AWS services. v1 does not require AWS services. Local containerised PostgreSQL may be used where it aids reproducibility and future infrastructure correspondence.
 
-Proposed infrastructure direction, not yet governing: a reproducible local environment with separate frontend, API and PostgreSQL services, plus a retained host engineering path. See Reproducible application infrastructure below.
+Accepted infrastructure direction, not yet implemented: a reproducible local environment with separate frontend, API and PostgreSQL services, plus a retained host engineering path. See Reproducible application infrastructure below. Current implemented behaviour is still the host-run application against Compose PostgreSQL.
 
 Engineering assurance has two complementary parts: automated tests of the implementation against PostgreSQL, and a finite formal model of allocation safety. The model is not a visitor-facing control, and a successful model check is not a proof of the implementation.
 
@@ -81,22 +81,28 @@ VIP precedence, shuffle fairness, and liveness are outside this model. The alloc
 
 ### Reproducible application infrastructure
 
-Proposed capability. Not governing until the remaining decisions below are accepted.
+Accepted capability. Not yet implemented.
 
 Provide a local, self-contained application environment that another developer can start, operate and verify without live cloud services or external credentials.
-
-Accepted direction, pending the remaining decisions in the draft brief:
 
 - Separate frontend, API and PostgreSQL services, orchestrated locally with Docker Compose.
 - Production-oriented application images for that reproducible path. Development watch processes are not the reproducible runtime.
 - Host-based development remains a first-class engineering path beside the containerised environment.
+- Official nginx stable serves the built frontend and reverse-proxies `/api` to the single API service. It is not load balancing or distributed execution.
+- Node 24 LTS is the host and application runtime. Official PostgreSQL 16 continues; this capability does not upgrade the database major version.
+- Dedicated one-shot database initialisation, separate from PostgreSQL readiness, API runtime execution and explicit demonstration reset.
+- Isolated implementation-test database ownership on the same PostgreSQL service.
 - The existing `/api/v1/health` endpoint remains a liveness signal. Readiness is a separate responsibility and reflects database availability and successful initialisation.
-- Runtime versions are explicit. Dependency installation is locked. Application and database images are pinned, with provenance, and support the same developer architectures already claimed for formal verification: `linux/arm64` and `linux/amd64`.
+- Runtime versions are explicit. Dependency installation uses `npm ci`. Images are official, digest-pinned, and support `linux/arm64` and `linux/amd64`.
 - Host access to PostgreSQL remains available for the engineering workflow, published only on the host loopback interface.
 - Documented configuration mechanisms actually configure the relevant processes. Missing required configuration fails honestly. Silent fallback is not an accepted configuration path.
-- The frontend reverse proxy exists only to serve the built UI and forward `/api` to the single API service. It is not load balancing or distributed execution.
+- The unused Express production static-serving path is not retained. nginx is the production UI runtime. The host development UI remains Vite.
 
 PostgreSQL remains operational truth. Application containers do not become reservation authorities.
+
+Current implemented behaviour remains: host Vite and API processes, Compose PostgreSQL only, API-owned startup migration, unused documented `.env` loading, liveness-only health, Express production static serving, and implementation tests that reset demonstration data.
+
+Unverified until implementation proof: Docker image inspection, digest recording, live Compose startup, service networking, persistence across restart, and PostgreSQL-backed tests on Node 24.
 
 ## Boundaries
 
@@ -108,9 +114,10 @@ PostgreSQL remains operational truth. Application containers do not become reser
 - **AWS-oriented intent (not v1 delivery):** application behaviour and boundaries should remain substitutable toward corresponding AWS-backed infrastructure later; local infrastructure substitutes infrastructure, not application behaviour. Emulation, simulation, and genuine cloud deployment must remain distinguishable in documentation and claims.
 - **Out of scope for VIP:** reserved VIP inventory pools, customer authentication/membership, priority-queue infrastructure, temporary holds, payments, messaging, AWS integration.
 - **Formal verification:** a local batch check of the finite allocation model. Pinned TLC runs in a dedicated one-shot container, then the container is removed. It is not part of the client, not a host Java install, not a CI job, and not a runtime service beside PostgreSQL.
-- **Proposed local runtime boundary:** the reproducible environment is Compose `web`, `api` and `db`. The host engineering path may still run Vite and the API on the host against loopback PostgreSQL. Formal verification remains outside both application start paths.
-- **Proposed frontend container:** serves the built booking UI and reverse-proxies `/api` to the API service. It does not own inventory, reservation outcomes or booking-policy authority.
-- **Proposed configuration boundary:** host processes use the documented local environment mechanism. Container processes receive Compose-injected configuration. Images do not bake demonstration credentials as a substitute for runtime configuration. No external secrets.
+- **Local runtime boundary:** the reproducible environment is Compose `web`, `api`, `db`, and a one-shot initialisation responsibility. The host engineering path may still run Vite and the API on the host against loopback PostgreSQL. Formal verification remains outside both application start paths and independent of both databases.
+- **Frontend container:** official nginx stable serves the built booking UI and reverse-proxies `/api` to the single API service. It does not own inventory, reservation outcomes or booking-policy authority.
+- **Configuration boundary:** host processes use the documented local environment mechanism. Container processes receive Compose-injected configuration. Images do not bake demonstration credentials as a substitute for runtime configuration. Application configuration uses `DATABASE_URL` and `PORT`. Test configuration uses a distinct explicit test database setting. No external secrets.
+- **Database ownership:** one PostgreSQL service holds the demonstration database and the implementation-test database. A second PostgreSQL service is out of scope.
 
 ## Invariants
 
@@ -127,8 +134,10 @@ PostgreSQL remains operational truth. Application containers do not become reser
 - Displayed booking outcomes and engineering evidence must reflect genuine request processing, the recorded booking policy for that run, and authoritative database reconciliation — not synthetic scores or mutable UI toggle state after completion.
 - Concurrent booking experiments run from known, repeatable initial conditions; reset to those conditions is explicit (e.g. starting another experience), not an implicit side effect of ordinary navigation.
 - Proposed booking conditions and historical conditions of a completed experiment must not be confused with current available inventory or authoritative completed outcomes.
-- Proposed: ordinary application startup, restart and database initialisation do not delete committed reservations or experiment runs. Demonstration reset remains an explicit action.
-- Proposed: a process being alive is not evidence that it is ready to fulfil reservation responsibilities.
+- Ordinary application startup, restart and database initialisation do not delete committed reservations or experiment runs. Demonstration reset remains an explicit action.
+- A process being alive is not evidence that it is ready to fulfil reservation responsibilities.
+- Ordinary implementation testing does not erase demonstration reservations or experiment evidence.
+- Implementation tests may initialise and reset only their dedicated database. They must not silently fall back to the demonstration database.
 
 ## Authority / state
 
@@ -164,28 +173,58 @@ Three statements stay distinct in the verification note, the local command’s r
 
 The local command succeeds only in the expected pattern: the uncoordinated specification reports the inventory-bound violation, and the protected specification reports no safety violation while TLC has found its required states. A parse error, a bad configuration, a checker failure, or a runtime failure is a failed command on either specification. An uncoordinated run in which the inventory bound holds is also a failed command. An uncoordinated failure of one of the other safety properties is a failed command, not the expected demonstration. A protected-model success does not prove `allocation.ts` or PostgreSQL.
 
-### Proposed operational readiness
+### Operational readiness
 
-Not governing until accepted.
+Accepted. Not yet implemented.
 
 - **Liveness:** the API process can answer `/api/v1/health`. This does not establish PostgreSQL availability or successful initialisation.
-- **Readiness:** the API can reach PostgreSQL and the required schema and demonstration event are present. Readiness failure is reported honestly. The booking environment is not treated as operational merely because a process is listening.
+- **Readiness:** the API can reach PostgreSQL and the required schema and demonstration event are present. Readiness reflects those actual conditions, not merely process availability. Readiness failure is reported honestly. The booking environment is not treated as operational merely because a process is listening.
 - If PostgreSQL is unavailable at start, initialisation and API startup fail rather than proceeding. If PostgreSQL becomes unavailable later, reservation requests fail honestly and readiness no longer holds.
 
-### Proposed database initialisation
+### Database initialisation
 
-Not governing until accepted. Favoured direction: dedicated one-shot initialisation during this capability.
+Accepted. Not yet implemented.
+
+Separate responsibilities:
+
+1. PostgreSQL readiness: the database accepts connections.
+2. Initialisation: schema migration and demonstration-event seeding.
+3. API runtime execution: serve reservation responsibilities after successful initialisation.
+4. Explicit demonstration reset: restore known demonstration conditions by deliberate action.
+
+Rules:
 
 - Initialisation waits for PostgreSQL readiness, then applies the existing idempotent schema migration and upserts the demonstration event.
-- Initialisation does not delete reservations or experiment runs.
+- Initialisation is safely repeatable and does not delete reservations or experiment runs.
 - API startup, in both the containerised path and the retained host path, occurs only after successful initialisation. The API process does not own schema migration.
-- Initialisation failure is reported honestly and prevents API startup.
+- Initialisation failure is reported honestly and prevents the application from being treated as ready.
 - Explicit reset remains a separate operation. Reset may migrate, then restore known demonstration conditions. Ordinary start and restart do not reset.
-- Host and containerised paths use the same initialisation and reset operations. They do not keep separate migration implementations.
+- Host and containerised paths use the same underlying initialisation and reset operations. They do not keep separate migration implementations.
 
-### Proposed implementation-test isolation
+### Implementation-test isolation
 
-Not governing until accepted. Recommended for this capability; not yet in scope.
+Accepted. Not yet implemented.
 
-Ordinary `npm test` currently resets demonstration data. The recommended boundary is a separate test database on the same PostgreSQL service. Implementation tests may reset that test database. They must not connect to the demonstration database by silent fallback. Formal verification remains independent of both databases.
+- One PostgreSQL service. A separate logical test database. No second PostgreSQL service.
+- Ordinary `npm test` does not erase demonstration reservations or experiment evidence.
+- Tests may explicitly initialise and reset their dedicated database.
+- Test database configuration is explicit. Missing or invalid test configuration fails honestly.
+- Tests cannot silently fall back to the demonstration database.
+- Configuration safeguards prevent destructive test operations against the demonstration database.
+- The application and tests continue to exercise the same underlying schema and allocation implementation.
+- Selective formal verification remains independent of both databases.
+
+### Runtime images and provenance
+
+Accepted. Not yet implemented. Digests are not yet recorded.
+
+- Frontend web runtime: official nginx stable, used only to serve the built UI and reverse-proxy `/api` to the single API service.
+- API and initialisation runtime: official Node 24 Debian slim image.
+- Database: official PostgreSQL 16 image, continuing the current major version and preserving existing persistent demonstration data.
+- Pin each image by multi-architecture index digest after confirming `linux/arm64` and `linux/amd64` are present. Do not pin floating tags such as `latest`, `stable`, `24` or `16-alpine`.
+- Record source, version, digest and supported architectures from verified inspection. Do not assume a floating tag remains unchanged.
+- Architecture availability is not architecture-specific execution evidence. Record which architecture was actually executed.
+- Use `npm ci` from the committed lockfile. Do not upgrade unrelated application dependencies as part of this capability.
+- Selective formal verification’s image and mechanism remain independent and unchanged.
+- Docker was not running during architecture. Live image inspection, startup, networking and persistence remain unverified.
 

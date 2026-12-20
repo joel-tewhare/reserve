@@ -1,5 +1,5 @@
 Work: reproducible-application-infrastructure
-Status: draft
+Status: accepted
 Related: docs/architecture/system-model.md, docs/investigations/reproducible-application-infrastructure.md, docs/briefs/reserve.md, docs/direction/reserve.md
 Supersedes: none
 
@@ -22,10 +22,11 @@ When this capability works:
 2. The booking experience remains usable, and a reservation experiment still runs against PostgreSQL.
 3. Ordinary start, restart and initialisation preserve committed reservation and experiment data.
 4. Demonstration reset remains explicit.
-5. The host development, test and formal-verification paths remain available.
-6. Documented configuration actually configures the relevant processes.
-7. Liveness and readiness are distinguishable.
-8. No live cloud account, paid service or external credential is required.
+5. Ordinary implementation testing does not erase demonstration reservations or experiment evidence.
+6. The host development, test and formal-verification paths remain available.
+7. Documented configuration actually configures the relevant processes.
+8. Liveness and readiness are distinguishable, and readiness reflects database and initialisation conditions.
+9. No live cloud account, paid service or external credential is required.
 
 ## Core flow
 
@@ -35,7 +36,8 @@ When this capability works:
 4. Run a reservation experiment.
 5. Stop and restart without losing committed demonstration data.
 6. Reset demonstration data only by an explicit action.
-7. Run implementation tests and selective formal verification through their engineering commands.
+7. Run implementation tests against the isolated test database.
+8. Run selective formal verification independently of both databases.
 
 ## UX shape
 
@@ -43,21 +45,26 @@ The booking experience stays as it is. This capability changes how the environme
 
 ## Scope
 
-In, as accepted direction:
+Accepted:
 
 - Separate frontend, API and PostgreSQL services orchestrated locally with Docker Compose
 - Production-oriented application images for the reproducible path
 - Host-based development workflow retained as a first-class engineering path
+- Official nginx stable serving the built frontend and reverse-proxying `/api` to the single API service
+- Node 24 LTS as the host and application runtime
+- Official PostgreSQL 16, with no major-version upgrade
+- Dedicated one-shot database initialisation, separate from PostgreSQL readiness, API runtime execution and explicit demonstration reset
+- Isolated implementation-test database on the same PostgreSQL service
 - Liveness retained on the existing health endpoint; readiness reflecting database and initialisation conditions
-- Runtime versioning, locked dependency installation, image pinning and provenance
+- Official Docker Hub images, explicit versions, multi-architecture digest pinning, and recorded provenance
+- Locked dependency installation with `npm ci`
 - Host PostgreSQL access retained where the engineering workflow needs it, published on the host loopback interface only
 - Documented configuration that actually configures the relevant processes
+- Honest configuration and dependency failures
+- Persistence across ordinary startup and restart
+- Independent formal verification
 - Local-first execution with no live cloud services or external credentials
-
-Proposed, pending human acceptance:
-
-- Dedicated one-shot database initialisation, separate from API startup and from explicit reset
-- Isolated implementation-test database so ordinary `npm test` does not erase demonstration evidence
+- Removal of the unused Express production static-serving path so nginx is the only production UI runtime
 
 Out:
 
@@ -66,11 +73,12 @@ Out:
 - Asynchronous workers or messaging
 - Additional reservation lifecycle capabilities
 - Expanding the frontend reverse proxy into distributed execution infrastructure
+- A second PostgreSQL service
+- A PostgreSQL major-version upgrade
 - Changing allocation, VIP policy, experiment semantics or formal-verification claims
 - Containerising development watch processes as the reproducible path
+- Unrelated application dependency upgrades
 
 ## Open questions
 
-1. Accept dedicated one-shot database initialisation for this capability?
-2. Include isolated implementation-test database ownership in this capability, or defer it?
-3. Accept the proposed web runtime and Node 22 pin as the realisation of production-oriented images and runtime versioning?
+None.
