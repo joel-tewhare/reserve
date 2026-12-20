@@ -357,7 +357,7 @@ Admission states:
 
 If orchestration terminates unexpectedly, admission remains `admitted` or becomes `blocked`. Automatic crash detection is not required. A new experiment or ordinary reset must not silently proceed.
 
-Successful experiment reservations remain associated with the admitted run. Reconciliation remains authoritative against PostgreSQL and is meaningful because admission excludes conflicting writers for the run.
+Successful experiment reservations remain associated with the admitted run. Reconciliation remains authoritative against PostgreSQL and is meaningful because admission excludes conflicting writers for the run. When an experiment resets at start, event-wide reservation counts and ticket quantities must balance before admission returns to idle. When it does not reset, existing reservations are counted with this run’s reservations and ticket quantities. Those two measurements stay distinct. Failed reconciliation leaves admission blocked.
 
 ### Exceptional restoration
 

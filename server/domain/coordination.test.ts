@@ -56,26 +56,65 @@ describe('distributed execution coordination and preservation', () => {
   })
 
   it('does not allow a direct reservation to commit after admission is acquired', async () => {
-    const raced = await Promise.allSettled([
-      allocateDirectReservation(DEMO_EVENT_ID, 2),
-      acquireAdmission(),
-    ])
-    const admission = await readAdmission()
-    const reservations = await pool.query<{ count: string }>(
-      'SELECT COUNT(*)::text AS count FROM reservations WHERE event_id = $1',
-      [DEMO_EVENT_ID],
-    )
-    const reservationCount = Number(reservations.rows[0]?.count ?? 0)
+    const holder = await pool.connect()
+    try {
+      await holder.query('BEGIN')
+      await holder.query(
+        'SELECT event_id FROM demo_admission WHERE event_id = $1 FOR UPDATE',
+        [DEMO_EVENT_ID],
+      )
 
-    if (admission?.state === 'admitted') {
-      const direct = raced[0]
-      if (direct.status === 'fulfilled' && direct.value.status === 'allocated') {
-        expect(reservationCount).toBe(1)
+      const direct = allocateDirectReservation(DEMO_EVENT_ID, 2)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      await holder.query(
+        `
+          UPDATE demo_admission
+          SET state = 'admitted',
+              capability_hash = 'review-lock',
+              updated_at = NOW()
+          WHERE event_id = $1
+        `,
+        [DEMO_EVENT_ID],
+      )
+      await holder.query('COMMIT')
+
+      await expect(direct).rejects.toThrow('Demonstration admission is not idle')
+      const reservations = await pool.query<{ count: string }>(
+        'SELECT COUNT(*)::text AS count FROM reservations WHERE event_id = $1',
+        [DEMO_EVENT_ID],
+      )
+      expect(Number(reservations.rows[0]?.count ?? 0)).toBe(0)
+    } finally {
+      holder.release()
+    }
+  })
+
+  it('races direct reservation allocation with admission acquisition', async () => {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await restoreTestDatabase()
+      const [directResult, admissionResult] = await Promise.allSettled([
+        allocateDirectReservation(DEMO_EVENT_ID, 2),
+        acquireAdmission(),
+      ])
+      const admission = await readAdmission()
+      const reservations = await pool.query<{ quantity: number }>(
+        'SELECT quantity FROM reservations WHERE event_id = $1',
+        [DEMO_EVENT_ID],
+      )
+
+      expect(admissionResult.status).toBe('fulfilled')
+      expect(admission?.state).toBe('admitted')
+      if (
+        directResult.status === 'fulfilled' &&
+        directResult.value.status === 'allocated'
+      ) {
+        expect(reservations.rows).toHaveLength(1)
+        expect(reservations.rows[0]?.quantity).toBe(2)
       } else {
-        expect(reservationCount).toBe(0)
+        expect(directResult.status).toBe('rejected')
+        expect(reservations.rows).toHaveLength(0)
       }
     }
-    expect(reservationCount).toBeLessThanOrEqual(1)
   })
 
   it('refuses overlapping experiment starts over HTTP', async () => {

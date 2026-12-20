@@ -29,7 +29,7 @@ PostgreSQL remains inventory authority. Allocation remains all-or-nothing under 
 ## Deviations
 
 - Test setup restores only `reserve_test` through `restoreTestDatabase()`. Production ordinary reset has no bypass flag.
-- Completed-run release requires this run’s reservation quantity to match reported allocations. Event-wide reconciliation balances are also required when reset-at-start ran. The existing VIP leftover-inventory test still uses `reset: false`.
+- Completed-run release requires this run’s reservation quantity to match reported allocations. Event-wide balances are required when reset-at-start ran. `reset: false` is a supported API condition; the booking UI always requests reset. A no-reset run must account for existing reservations and ticket quantities together with this run before admission is released.
 - Compose blocked-state restoration used an operator-established `blocked` row after a VIP interruption left admission `admitted`. Implementation tests restored a blocked row created through the admission transition on `reserve_test`.
 - A live Compose restoration commit interruption was not induced. Implementation tests interrupted restoration before commit and observed admission remaining `admitted`.
 
@@ -39,9 +39,9 @@ Implementation tests, formal model evidence and correspondence review are distin
 
 ### Implementation tests
 
-`npm test` on Node `v24.24.0`: 7 files, 40 tests passed, against `reserve_test`.
+`npm test` on Node `v24.24.0`: 8 files, 43 tests passed, against `reserve_test`.
 
-Covered allocator and policy regressions, HTTP experiment execution, concurrent admission, ordinary reset refusal, invalid/stale capability, admission held through a run, VIP uncertainty blocking without competitor issuance, initialisation preserving admitted state and capacity, liveness/readiness including admitted readiness, nginx config without `non_idempotent`, restoration refusal while sessions remain, restoration from admitted and blocked test states, and restoration interruption before commit.
+Covered allocator and policy regressions, HTTP experiment execution, concurrent admission acquisition, concurrent ordinary reset against admission, concurrent direct reservation against admission, a waiting direct reservation that cannot commit after admission is acquired, delayed requests after release, admission held through a running experiment, VIP uncertainty blocking without competitor issuance, initialisation preserving admitted state and capacity, liveness/readiness including admitted readiness, nginx configuration without `non_idempotent`, Node `fetch` accepting one POST and not replaying it after the response is dropped, restoration refusal while sessions remain, restoration from admitted and blocked test states, and restoration interruption before commit.
 
 `npm run typecheck` passed.
 
@@ -63,6 +63,10 @@ Browser booking on `http://127.0.0.1:8080` completed run `9baa7465-c7c3-40e7-935
 
 Participation evidence is returned process identity, not a claim of simultaneous execution.
 
+After an interrupted run left admission `blocked`, the surviving `api-2` process answered a later experiment-reservation request with HTTP 403 `admission_refused` and did not allocate. The demonstration was then restored to idle, with no reservations. That observation shows the surviving instance refused one request after admission was already blocked. It does not show the other instance actively processing outstanding requests at the moment the orchestrator died.
+
+nginx no-replay is configuration evidence: the running configuration has the two-instance upstream and does not enable `non_idempotent` or a custom `proxy_next_upstream`. A directly observed interrupted, potentially committed reservation POST through nginx was not obtained.
+
 ### Restoration procedure
 
 1. Stop allocating API processes.
@@ -75,15 +79,20 @@ Participation evidence is returned process identity, not a claim of simultaneous
 
 `npm run verify:allocation` exited 0 with the expected TLC pattern: uncoordinated `InvCapacity` violation, uncoordinated exhaustive success without `InvCapacity`, protected safety success, and the three required witnesses. The TLA+ model was not changed.
 
-Correspondence review: production inserts still go only through `allocateWithClient`. HTTP paths add an admission lock before the existing event-row lock in the same transaction. Rollback and refusal semantics remain. Reset is refused while admission is not idle, supporting constant capacity during an admitted run. HTTP, nginx, admission, orchestration and VIP remain outside the model. TLC success is not proof of distributed implementation.
+Final `npm run verify:allocation` exited 0 with the expected TLC pattern. The TLA+ model was not changed.
+
+Correspondence remains valid after the reconciliation correction. That correction changes how the orchestrator decides whether a completed run may release admission. It does not change `allocateWithClient`, the event-row lock, rollback, or refusal. Production inserts still go only through `allocateWithClient`. HTTP paths add an admission lock before that event-row lock in the same transaction. Reset is refused while admission is not idle, supporting constant capacity during an admitted run. HTTP, nginx, admission, orchestration and VIP remain outside the model. TLC success is not proof of distributed implementation.
 
 ## Remaining limitations
 
-- Duplicate valid experiment requests during one admission remain possible.
+- nginx no-replay behaviour is supported by configuration evidence, not a directly observed interrupted potentially committed POST test.
+- The exact orchestrator-death scenario, with another instance actively processing outstanding requests, was not cleanly demonstrated.
+- Live restoration commit uncertainty was not induced. Confirmed pre-commit interruption was observed, and uncertain commit handling is implemented.
+- Duplicate valid requests during one admission remain possible.
+- Existing development-tool dependency advisories remain unresolved. The prior infrastructure closeout recorded 7 findings on the full install, 4 critical and 3 moderate, all in development tooling, with none in `npm audit --omit=dev`. This capability did not change `package-lock.json` or treat those findings as resolved.
+- Human host booking UI verification remains outstanding.
 - nginx distribution is passive. A short run is not guaranteed to hit both instances.
-- Restoration’s session check can race with a later reconnect.
-- Uncertain restoration after commit loss was implemented and documented, not induced on the live Compose path.
-- Human-use proof of the host booking UI remains expected after this closeout.
+- Restoration’s session check is point-in-time and can race with a later reconnect.
 - AWS, retries, idempotency, durable recovery and production authentication remain deferred.
 
 ## Architecture
@@ -92,4 +101,4 @@ The living system model now describes demonstrated distributed execution rather 
 
 ## Git
 
-Branch `feat/distributed-application-execution`, created from `f7a8a6d` on synchronised `main`. Working tree contains the implementation, proof tests, living-model update and this closeout. Nothing has been committed.
+Branch `feat/distributed-application-execution`, created from `f7a8a6d` on synchronised `main`. Implementation is committed. Accepted closeout-review corrections are included with this record. Demonstration admission was idle after the final checks: no run association and no capability hash. `package-lock.json` and `docs/architecture/runtime-provenance.md` are unchanged from `main`.

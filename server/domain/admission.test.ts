@@ -1,8 +1,17 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { pool } from '../db/pool.ts'
 import { migrate } from '../db/migrate.ts'
-import { acquireAdmission, readAdmission } from '../db/admission.ts'
-import { ordinaryResetDemoEvent, restoreTestDatabase, seedDemoEvent } from '../db/seed.ts'
+import {
+  acquireAdmission,
+  readAdmission,
+  releaseAdmission,
+} from '../db/admission.ts'
+import {
+  ordinaryResetDemoEvent,
+  resetAndCreateRun,
+  restoreTestDatabase,
+  seedDemoEvent,
+} from '../db/seed.ts'
 import { allocateDirectReservation } from './coordinated-allocation.ts'
 import { DEMO_EVENT_ID } from '../db/demo-event.ts'
 import { EXPERIMENT_CAPABILITY_HEADER } from '../runtime/config.ts'
@@ -50,22 +59,39 @@ describe('demonstration admission coordination', () => {
     expect(admission?.state).toBe('admitted')
   })
 
-  it('does not let a stale idle observation authorise reset after admission', async () => {
-    const resetAttempt = ordinaryResetDemoEvent()
-    const admissionAttempt = acquireAdmission()
-    const settled = await Promise.allSettled([resetAttempt, admissionAttempt])
-    const admission = await readAdmission()
-    expect(admission?.state === 'idle' || admission?.state === 'admitted').toBe(
-      true,
-    )
-    if (admission?.state === 'admitted') {
-      expect(
-        settled.some(
-          (result) =>
-            result.status === 'rejected' &&
-            String(result.reason).includes('Ordinary reset is refused'),
-        ) || settled[0]?.status === 'fulfilled',
-      ).toBe(true)
+  it('does not let a concurrent ordinary reset clear an acquired admission', async () => {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await restoreTestDatabase()
+      await pool.query(
+        `
+          INSERT INTO reservations (id, event_id, quantity, requester_kind)
+          VALUES ($1, $2, 4, 'generated')
+        `,
+        [`00000000-0000-4000-8000-${String(attempt).padStart(12, '0')}`, DEMO_EVENT_ID],
+      )
+
+      const [resetResult, admissionResult] = await Promise.allSettled([
+        ordinaryResetDemoEvent(),
+        acquireAdmission(),
+      ])
+      const admission = await readAdmission()
+      const remaining = await pool.query<{ count: string }>(
+        'SELECT COUNT(*)::text AS count FROM reservations WHERE event_id = $1',
+        [DEMO_EVENT_ID],
+      )
+      const reservationCount = Number(remaining.rows[0]?.count ?? 0)
+
+      expect(admissionResult.status).toBe('fulfilled')
+      if (resetResult.status === 'fulfilled') {
+        expect(admission?.state).toBe('admitted')
+        expect(reservationCount).toBe(0)
+      } else {
+        expect(String(resetResult.reason)).toContain(
+          'Ordinary reset is refused while demonstration admission is not idle',
+        )
+        expect(admission?.state).toBe('admitted')
+        expect(reservationCount).toBe(1)
+      }
     }
   })
 
@@ -107,6 +133,46 @@ describe('demonstration admission coordination', () => {
     expect(stale.status).toBe(403)
   })
 
+  it('refuses a delayed experiment request after admission returns to idle', async () => {
+    const { capability } = await acquireAdmission()
+    await resetAndCreateRun({
+      capability,
+      experimentRunId: '11111111-1111-4111-8111-111111111111',
+      userQuantity: 1,
+      competingRequests: 0,
+      concurrency: 1,
+      bookingPolicy: 'standard',
+      reset: true,
+    })
+
+    const accepted = await fetch(`${base}/experiments/reservations`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        [EXPERIMENT_CAPABILITY_HEADER]: capability,
+      },
+      body: JSON.stringify({ quantity: 1, requesterKind: 'interactive' }),
+    })
+    expect(accepted.status).toBe(201)
+
+    await releaseAdmission(capability)
+    const delayed = await fetch(`${base}/experiments/reservations`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        [EXPERIMENT_CAPABILITY_HEADER]: capability,
+      },
+      body: JSON.stringify({ quantity: 1, requesterKind: 'generated' }),
+    })
+    expect(delayed.status).toBe(403)
+    const reservations = await pool.query<{ count: string }>(
+      'SELECT COUNT(*)::text AS count FROM reservations WHERE event_id = $1',
+      [DEMO_EVENT_ID],
+    )
+    expect(Number(reservations.rows[0]?.count ?? 0)).toBe(1)
+    await expect(ordinaryResetDemoEvent()).resolves.toBeUndefined()
+  })
+
   it('holds admission through a completed HTTP experiment and then returns to idle', async () => {
     const run = fetch(`${base}/experiments/runs`, {
       method: 'POST',
@@ -121,10 +187,13 @@ describe('demonstration admission coordination', () => {
     })
 
     let observedAdmitted = false
-    for (let attempt = 0; attempt < 40; attempt += 1) {
+    let resetRefusedWhileAdmitted = false
+    for (let attempt = 0; attempt < 80; attempt += 1) {
       const admission = await readAdmission()
       if (admission?.state === 'admitted') {
         observedAdmitted = true
+        const reset = await fetch(`${base}/events/demo/reset`, { method: 'POST' })
+        resetRefusedWhileAdmitted = reset.status === 409
         break
       }
       await new Promise((resolve) => setTimeout(resolve, 25))
@@ -132,6 +201,7 @@ describe('demonstration admission coordination', () => {
 
     const response = await run
     expect(observedAdmitted).toBe(true)
+    expect(resetRefusedWhileAdmitted).toBe(true)
     expect(response.status).toBe(201)
     const body = (await response.json()) as {
       evidence: { independentHttpRequests: boolean; issuedRequestCount: number }

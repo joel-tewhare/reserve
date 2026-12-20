@@ -355,10 +355,19 @@ export async function runConcurrentReservationExperiment(
     [experimentRunId],
   )
   const runAllocatedTickets = Number(runAllocated.rows[0]?.allocated ?? 0)
+  const leftoverAllocated =
+    options.reset === false ? inventoryBefore.allocatedTickets : 0
+  const leftoverCount =
+    options.reset === false ? inventoryBefore.successfulReservationCount : 0
   if (
     reconciliation.oversold ||
     runAllocatedTickets !== summary.allocatedTicketQuantity ||
-    (options.reset !== false && !reconciliation.balances)
+    (options.reset !== false && !reconciliation.balances) ||
+    (options.reset === false &&
+      (reconciliation.allocatedTicketQuantity !==
+        leftoverAllocated + summary.allocatedTicketQuantity ||
+        reconciliation.successfulReservationCount !==
+          leftoverCount + summary.successfulReservationCount))
   ) {
     await blockAdmission(capability)
     throw new ExperimentIncompleteError(

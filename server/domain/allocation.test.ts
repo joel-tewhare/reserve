@@ -232,9 +232,15 @@ describe('reservation allocation against PostgreSQL', () => {
     expect(result.summary.successfulReservationCount).toBe(5)
     expect(result.summary.allocatedTicketQuantity).toBe(5)
     expect(result.correctness.noOversell).toBe(true)
+    expect(result.reconciliation.successfulReservationCount).toBe(6)
+    expect(result.reconciliation.allocatedTicketQuantity).toBe(DEMO_EVENT_CAPACITY)
+    expect(result.reconciliation.successfulReservationCount).not.toBe(
+      result.reconciliation.allocatedTicketQuantity,
+    )
 
     const inventory = await getEventInventory()
     expect(inventory?.allocatedTickets).toBe(DEMO_EVENT_CAPACITY)
     expect(inventory?.availableTickets).toBe(0)
+    expect(inventory?.successfulReservationCount).toBe(6)
   })
 })
