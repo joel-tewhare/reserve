@@ -9,19 +9,23 @@
     "postgresql",
     "reservations"
   ],
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "node --env-file=.env --import tsx scripts/prepare-test-db.ts && node --env-file=.env ./node_modules/vitest/vitest.mjs run",
+    "test:watch": "node --env-file=.env --import tsx scripts/prepare-test-db.ts && node --env-file=.env ./node_modules/vitest/vitest.mjs",
     "start": "node dist/server.js",
-    "dev": "run-p dev:client dev:server",
+    "dev": "npm run db:init && run-p dev:client dev:server",
     "dev:client": "vite",
-    "dev:server": "tsx watch server/index.ts",
+    "dev:server": "node --env-file=.env --import tsx --watch server/index.ts",
     "build": "run-s build:client build:server",
     "build:client": "vite build",
-    "build:server": "esbuild --packages=external --platform=node --format=esm --outfile=dist/server.js --bundle server/index.ts",
-    "db:up": "docker compose up -d db",
+    "build:server": "esbuild --packages=external --platform=node --format=esm --outfile=dist/server.js --bundle server/index.ts && esbuild --packages=external --platform=node --format=esm --outfile=dist/init-db.js --bundle scripts/init-db.ts && esbuild --packages=external --platform=node --format=esm --outfile=dist/reset-db.js --bundle scripts/reset-db.ts",
+    "db:up": "docker compose up -d db --wait",
     "db:down": "docker compose down",
-    "db:reset": "tsx scripts/reset-db.ts",
+    "db:init": "node --env-file=.env --import tsx scripts/init-db.ts",
+    "db:reset": "node --env-file=.env --import tsx scripts/reset-db.ts",
     "typecheck": "tsc --noEmit",
     "verify:allocation": "bash scripts/verify-allocation.sh",
     "format": "prettier -w '**/*.{js,jsx,ts,tsx}'"

@@ -1,5 +1,5 @@
 Work: reproducible-application-infrastructure
-Status: draft
+Status: accepted
 Related: docs/briefs/reproducible-application-infrastructure.md, docs/architecture/system-model.md, docs/investigations/reproducible-application-infrastructure.md
 Supersedes: none
 
@@ -108,6 +108,10 @@ Required after implementation:
 - Run `npm run typecheck` on Node 24
 - Run `npm run verify:allocation` and confirm the TLC container is gone afterwards
 - Confirm the host development path still starts against loopback PostgreSQL
+- Verify preservation of existing demonstration data across the transition from the current infrastructure to the new infrastructure, not only across subsequent restarts. Confirm Compose volume identity is preserved and that initialisation does not replace, abandon or reset existing persistent storage
+- Negative test-database configuration checks: correct test configuration permits implementation testing; missing required test configuration prevents destructive test execution; configuration targeting the demonstration database is refused before destructive operations; running implementation tests does not alter existing demonstration reservation or experiment records. Use actual persisted demonstration evidence
+- Where the API remains running, establish that liveness can remain available while readiness fails during database unavailability. After PostgreSQL becomes available again and required initialisation conditions hold, verify that readiness reflects the recovered operating conditions. Do not add broader automated recovery infrastructure
+- Execute initialisation again after a completed reservation experiment and confirm committed reservations and experiment records are preserved
 
 A successful Compose start is not a reservation-correctness proof. Existing implementation tests and formal verification remain the assurance mechanisms for those claims.
 

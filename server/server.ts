@@ -1,14 +1,23 @@
 import express from 'express'
-import * as Path from 'node:path'
 import eventRoutes from './routes/events.ts'
 import reservationRoutes from './routes/reservations.ts'
 import experimentRoutes from './routes/experiments.ts'
+import { checkReadiness } from './db/readiness.ts'
 
 const server = express()
 
 server.use(express.json())
 
 server.get('/api/v1/health', (_req, res) => {
+  res.json({ ok: true })
+})
+
+server.get('/api/v1/ready', async (_req, res) => {
+  const ready = await checkReadiness()
+  if (!ready) {
+    res.status(503).json({ ok: false })
+    return
+  }
   res.json({ ok: true })
 })
 
@@ -30,13 +39,5 @@ server.use(
     })
   },
 )
-
-if (process.env.NODE_ENV === 'production') {
-  server.use(express.static(Path.resolve('public')))
-  server.use('/assets', express.static(Path.resolve('./dist/assets')))
-  server.get('*', (req, res) => {
-    res.sendFile(Path.resolve('./dist/index.html'))
-  })
-}
 
 export default server
