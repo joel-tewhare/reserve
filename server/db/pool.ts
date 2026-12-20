@@ -1,12 +1,13 @@
 import pg from 'pg'
+import { requireDatabaseUrl } from './config.ts'
 
 const { Pool } = pg
 
-const connectionString =
-  process.env.DATABASE_URL ||
-  'postgres://reserve:reserve@localhost:5432/reserve'
+export const pool = new Pool({ connectionString: requireDatabaseUrl() })
 
-export const pool = new Pool({ connectionString })
+pool.on('error', (error) => {
+  console.error('Unexpected PostgreSQL pool error', error)
+})
 
 export async function withClient<T>(
   fn: (client: pg.PoolClient) => Promise<T>,

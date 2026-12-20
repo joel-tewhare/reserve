@@ -1,0 +1,10 @@
+.git
+.agentic-v2
+node_modules
+dist
+coverage
+.env
+*.log
+docs
+verification
+README.md

@@ -15,7 +15,7 @@ Persistence technology direction: PostgreSQL is required. Practical familiarity 
 
 Longer direction: local-first execution with AWS-oriented architecture so genuine application behaviour can later run against infrastructure that corresponds to AWS services. v1 does not require AWS services. Local containerised PostgreSQL may be used where it aids reproducibility and future infrastructure correspondence.
 
-Accepted infrastructure direction, not yet implemented: a reproducible local environment with separate frontend, API and PostgreSQL services, plus a retained host engineering path. See Reproducible application infrastructure below. Current implemented behaviour is still the host-run application against Compose PostgreSQL.
+Implemented infrastructure: a reproducible local environment with separate frontend, API and PostgreSQL services, plus a retained host engineering path. See Reproducible application infrastructure below.
 
 Engineering assurance has two complementary parts: automated tests of the implementation against PostgreSQL, and a finite formal model of allocation safety. The model is not a visitor-facing control, and a successful model check is not a proof of the implementation.
 
@@ -81,7 +81,7 @@ VIP precedence, shuffle fairness, and liveness are outside this model. The alloc
 
 ### Reproducible application infrastructure
 
-Accepted capability. Not yet implemented.
+Implemented capability.
 
 Provide a local, self-contained application environment that another developer can start, operate and verify without live cloud services or external credentials.
 
@@ -100,9 +100,7 @@ Provide a local, self-contained application environment that another developer c
 
 PostgreSQL remains operational truth. Application containers do not become reservation authorities.
 
-Current implemented behaviour remains: host Vite and API processes, Compose PostgreSQL only, API-owned startup migration, unused documented `.env` loading, liveness-only health, Express production static serving, and implementation tests that reset demonstration data.
-
-Unverified until implementation proof: Docker image inspection, digest recording, live Compose startup, service networking, persistence across restart, and PostgreSQL-backed tests on Node 24.
+Current implemented behaviour: Compose `web`, `api`, `db` and one-shot `db-init`; host Vite and API development against loopback PostgreSQL; Node `--env-file` configuration with no silent database fallback; separate liveness and readiness; isolated `reserve_test` implementation database; nginx as the production UI runtime. Image provenance is recorded in `docs/architecture/runtime-provenance.md`.
 
 ## Boundaries
 
@@ -175,7 +173,7 @@ The local command succeeds only in the expected pattern: the uncoordinated speci
 
 ### Operational readiness
 
-Accepted. Not yet implemented.
+Implemented.
 
 - **Liveness:** the API process can answer `/api/v1/health`. This does not establish PostgreSQL availability or successful initialisation.
 - **Readiness:** the API can reach PostgreSQL and the required schema and demonstration event are present. Readiness reflects those actual conditions, not merely process availability. Readiness failure is reported honestly. The booking environment is not treated as operational merely because a process is listening.
@@ -183,7 +181,7 @@ Accepted. Not yet implemented.
 
 ### Database initialisation
 
-Accepted. Not yet implemented.
+Implemented.
 
 Separate responsibilities:
 
@@ -203,7 +201,7 @@ Rules:
 
 ### Implementation-test isolation
 
-Accepted. Not yet implemented.
+Implemented.
 
 - One PostgreSQL service. A separate logical test database. No second PostgreSQL service.
 - Ordinary `npm test` does not erase demonstration reservations or experiment evidence.
@@ -216,7 +214,7 @@ Accepted. Not yet implemented.
 
 ### Runtime images and provenance
 
-Accepted. Not yet implemented. Digests are not yet recorded.
+Implemented. Digests are recorded in `docs/architecture/runtime-provenance.md`.
 
 - Frontend web runtime: official nginx stable, used only to serve the built UI and reverse-proxy `/api` to the single API service.
 - API and initialisation runtime: official Node 24 Debian slim image.
@@ -226,5 +224,5 @@ Accepted. Not yet implemented. Digests are not yet recorded.
 - Architecture availability is not architecture-specific execution evidence. Record which architecture was actually executed.
 - Use `npm ci` from the committed lockfile. Do not upgrade unrelated application dependencies as part of this capability.
 - Selective formal verification’s image and mechanism remain independent and unchanged.
-- Docker was not running during architecture. Live image inspection, startup, networking and persistence remain unverified.
+- Architecture availability is distinct from execution. This implementation was executed on `linux/arm64`. `linux/amd64` was confirmed present on the accepted indexes and was not executed.
 
