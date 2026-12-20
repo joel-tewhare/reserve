@@ -1,7 +1,7 @@
-Status: draft
+Status: living
 Related: docs/briefs/reserve.md, docs/briefs/booking-experience.md, docs/briefs/reproducible-application-infrastructure.md, docs/briefs/distributed-application-execution.md, docs/investigations/vip-booking-priority.md, docs/investigations/selective-formal-verification.md, docs/investigations/reproducible-application-infrastructure.md, docs/investigations/distributed-application-execution.md
 
-Implemented sections below remain the current description of the running system. The distributed application execution capability, and the proposed contracts that belong to it, are **proposed** and do not govern work until human acceptance.
+Implemented sections below describe the running system. The distributed application execution sections are accepted governing architecture. They are not yet implemented.
 
 ## Intent
 
@@ -106,20 +106,20 @@ Current implemented behaviour: Compose `web`, `api`, `db` and one-shot `db-init`
 
 ### Distributed application execution
 
-Proposed capability. Not implemented. Not governing until accepted.
+Accepted architecture. Not yet implemented.
 
 Demonstrate genuine distributed reservation execution across application-instance boundaries.
 
 - Two identical API instances run independently against the existing shared PostgreSQL service.
 - Personal and generated experiment allocations execute as independent HTTP reservation requests.
-- Existing nginx infrastructure distributes `/api` requests across those instances.
+- Existing nginx infrastructure passively distributes `/api` requests across the configured API instances. It does not claim readiness-aware routing.
 - Scaling API containers without distributing experiment reservation requests is insufficient.
 - Experiment orchestration remains in the API instance that accepts the experiment request.
 - The existing transactional allocator remains the sole application reservation writer.
 - PostgreSQL remains inventory authority. Instances do not keep application-memory or instance-specific inventory.
-- Exclusive demonstration admission is coordinated through PostgreSQL for the single demonstration event.
-- Optional engineering evidence reports actual independent requests and actual participating instances.
-- The host development path remains a first-class single-instance workflow using the same reservation, allocation and admission contracts.
+- Exclusive demonstration admission uses durable PostgreSQL state: `idle`, `admitted`, `blocked`.
+- Optional engineering evidence reports actual independent requests and actual participating process identities.
+- The host development path remains a first-class single-instance workflow. Host-path experiments issue independent HTTP reservation requests to the single host API and use the same reservation, allocation and admission contracts.
 
 ## Boundaries
 
@@ -136,14 +136,14 @@ Demonstrate genuine distributed reservation execution across application-instanc
 - **Configuration boundary:** host processes use the documented local environment mechanism. Container processes receive Compose-injected configuration. Images do not bake demonstration credentials as a substitute for runtime configuration. Application configuration uses `DATABASE_URL` and `PORT`. Test configuration uses a distinct explicit test database setting. No external secrets.
 - **Database ownership:** one PostgreSQL service holds the demonstration database and the implementation-test database. A second PostgreSQL service is out of scope.
 
-Proposed distributed-execution boundaries, not governing until accepted:
+Accepted distributed-execution boundaries. Not yet implemented:
 
 - **Browser:** expresses booking intent and presents outcomes. It does not construct competing demand, assign instance identity, or own experiment authority.
-- **nginx:** serves the built UI and distributes `/api` to the API instances. It does not own inventory, reservation outcomes, booking policy, or experiment admission.
-- **Accepting experiment orchestrator:** the API instance that receives `POST /experiments/runs`. It validates policy, acquires demonstration admission, constructs the experiment, issues independent HTTP reservation requests, applies standard or VIP sequencing, interprets outcomes, and reconciles.
-- **Reservation request handlers:** any API instance may receive a reservation HTTP request. The handler validates the request against the accepted reservation contract, invokes the allocator, and reports the actual handling-instance identity.
+- **nginx:** serves the built UI and passively distributes `/api` to the configured API instances. It does not own inventory, reservation outcomes, booking policy, experiment admission, or readiness-aware routing.
+- **Accepting experiment orchestrator:** the API instance that receives `POST /experiments/runs`. It validates policy, atomically acquires demonstration admission, constructs the experiment, issues independent HTTP reservation requests under that run’s orchestration authority, applies standard or VIP sequencing, interprets outcomes, and reconciles.
+- **Reservation request handlers:** any API instance may receive a reservation HTTP request. The handler validates orchestration authority and current admission, invokes the allocator, and reports the actual handling process-lifetime identity.
 - **Transactional allocator:** sole application reservation writer. Policy-agnostic. Same protocol on every instance.
-- **PostgreSQL:** inventory, reservations, experiment-run metadata, and demonstration admission authority.
+- **PostgreSQL:** inventory, reservations, experiment-run metadata, demonstration admission authority, and the current orchestration capability.
 - **Host path:** one API instance. Experiment reservation requests still cross HTTP to that instance. Distribution across instances is not claimed on this path.
 - **Out of scope:** another load balancer, service mesh, separate orchestrator service, autoscaling, AWS, retries, idempotency, durable recovery, production authentication.
 
@@ -167,19 +167,25 @@ Proposed distributed-execution boundaries, not governing until accepted:
 - Ordinary implementation testing does not erase demonstration reservations or experiment evidence.
 - Implementation tests may initialise and reset only their dedicated database. They must not silently fall back to the demonstration database.
 
-Proposed distributed-execution invariants, not governing until accepted:
+Accepted distributed-execution invariants. Not yet implemented:
 
 - Every API instance allocates through the same transactional allocator protocol.
 - Experiment competing demand is issued as independent HTTP reservation requests, not as direct allocator calls.
 - Distributed Compose experiment reservation requests traverse the nginx distribution path.
-- Instance identity and participation evidence come from the handling instance’s actual execution.
+- Participation evidence comes from the handling process-lifetime identity actually returned by execution.
 - Allocation safety does not by itself establish experiment isolation.
 - Demonstration admission is exclusive and coordinated in PostgreSQL. The allocator’s event-row lock is not the admission lock.
 - Admission coordination must not hold a lock that prevents the admitted experiment’s own reservation transactions from progressing.
-- While demonstration admission is held or blocked, overlapping experiment starts, demonstration reset, and unrelated reservation writes must not invalidate the active or interrupted run.
+- Concurrent experiment starts cannot both acquire admission.
+- Ordinary reset cannot proceed from a stale observation of idle admission.
+- Direct reservation activity cannot pass an admission check and later interfere with an admitted experiment.
+- Experiment reservation requests cannot allocate against an unrelated, superseded, or no-longer-admitted run.
+- Checking admission and later performing conflicting work must not introduce a check-then-act race.
+- While demonstration admission is held or blocked, overlapping experiment starts, ordinary reset, and unrelated reservation writes must not invalidate the active or interrupted run.
 - VIP personal allocation must complete authoritatively before generated competitors are admitted. An uncertain personal VIP outcome is not authoritative completion or refusal, and does not release competitors.
 - A potentially committed reservation request is not automatically replayed on another instance.
-- Ordinary startup and restart do not clear a blocked demonstration admission.
+- Ordinary startup, restart, initialisation and ordinary reset do not clear admitted or blocked admission.
+- Completed-run evidence does not attribute an uncertain request to an instance without supporting execution evidence.
 
 ## Authority / state
 
@@ -189,13 +195,14 @@ Proposed distributed-execution invariants, not governing until accepted:
 - **Historical experiment records:** runs created before booking-policy persistence are interpreted as **standard** policy (the only policy that existed). Schema evolution should preserve that meaning (e.g. default/backfill `standard`).
 - **Formal model:** an assurance artefact for one finite abstraction of allocation. It does not own inventory, reservations, or experiment outcomes. PostgreSQL remains operational truth when the model and the database disagree.
 
-Proposed distributed-execution authority, not governing until accepted:
+Accepted distributed-execution authority. Not yet implemented:
 
 - **Inventory and reservations:** PostgreSQL committed state, written only through the allocator.
 - **Experiment construction, policy, concurrency and reconciliation:** the accepting orchestrator.
 - **Demonstration admission:** a durable PostgreSQL admission record, not process memory and not the event-row allocation lock.
-- **Instance identity:** assigned by the handling API process and returned with that request’s outcome. Clients and nginx do not invent it.
-- **Completed-run evidence:** bound to the experiment run, recorded policy, authoritative request outcomes, handling-instance identities, and PostgreSQL reconciliation.
+- **Experiment orchestration authority:** a per-admission server-held capability, not a caller-supplied run identifier alone.
+- **Instance identity:** configured service identity and process-lifetime identity are distinct. Participation evidence uses the handling process-lifetime identity returned with that request’s outcome. Clients and nginx do not invent it.
+- **Completed-run evidence:** bound to the experiment run, recorded policy, authoritative request outcomes, handling process identities actually returned, and PostgreSQL reconciliation.
 
 ## Contracts
 
@@ -280,11 +287,11 @@ Implemented. Digests are recorded in `docs/architecture/runtime-provenance.md`.
 
 ### Distributed execution topology
 
-Proposed. Not governing until accepted.
+Accepted architecture. Not yet implemented.
 
 Compose demonstration topology:
 
-- `web`: existing nginx, extended to distribute `/api` across two API instances
+- `web`: existing nginx, extended to passively distribute `/api` across two API instances
 - `api-1` and `api-2`: identical API instances from the existing API image
 - `db`: existing PostgreSQL service
 - `db-init`: existing one-shot initialisation
@@ -293,62 +300,106 @@ Two instances are sufficient. No autoscaling. No second load balancer. Host publ
 
 The accepting orchestrator issues experiment reservation requests to nginx, not to its own loopback allocator and not by addressing a peer directly.
 
-Host path: Vite proxies `/api` to the single host API. The host orchestrator issues experiment reservation requests over HTTP to that same API. Evidence reports one participating instance.
+Host path: Vite proxies `/api` to the single host API. The host orchestrator issues experiment reservation requests over HTTP to that same API. Evidence reports one participating process.
 
 ### Reservation HTTP contract
 
-Proposed. Not governing until accepted.
+Accepted architecture. Not yet implemented.
 
-Compare:
+The existing reservation endpoint remains unrelated direct reservation activity.
 
-- Extending `POST /api/v1/reservations` with experiment identity, requester kind and admission authority
-- A bounded experiment-reservation endpoint used by the orchestrator
+Matching a caller-supplied run identifier to the currently admitted run is not sufficient orchestration authority.
 
-Recommended default: a bounded experiment-reservation endpoint. The existing reservation endpoint remains the direct reservation API.
+Accepted local demonstration authority:
 
-Rules:
-
-- Arbitrary callers are not trusted to supply experiment identity, requester classification, or admission authority.
-- An experiment reservation request is accepted only when it matches the currently admitted demonstration run in PostgreSQL.
-- The handler, not the caller, determines handling-instance identity.
-- Direct `POST /reservations` remains unrelated reservation activity. It is refused while demonstration admission is held or blocked.
-- Quantity, event identity, requester kind, experiment association, authoritative allocation outcome, handling-instance identity, and unexpected failure are explicit in the contract.
+- When admission is acquired, the server creates a per-admission orchestration capability and stores it with the admission record in PostgreSQL.
+- Only the accepting orchestrator holds that capability for issuing experiment reservation requests.
+- The capability is not returned to the browser and is not a production credential system.
+- The experiment-reservation handler accepts a request only when the presented capability matches the current admission record, admission is `admitted`, and the associated run is the currently admitted run.
+- The handler, not the caller, determines event identity, run association and handling process-lifetime identity.
+- Requester classification is accepted only from a request that has already established orchestration authority, and only as `interactive` or `generated`.
+- Direct `POST /reservations` is refused unless admission is `idle` at the coordinated mutation point.
+- Quantity, authoritative allocation outcome, and unexpected failure remain explicit.
 - Lost or transport-failed responses remain uncertain outcomes.
+
+A delayed, replayed, or forged experiment request fails if the capability is missing or wrong, admission is no longer `admitted`, or the run is no longer the admitted run.
 
 This is local demonstration distinction, not production authentication.
 
 ### Demonstration admission and reset
 
-Proposed. Not governing until accepted.
+Accepted architecture. Not yet implemented. Durable PostgreSQL admission uses `idle`, `admitted` and `blocked`.
 
 Allocation safety and experiment isolation are distinct. The event-row lock serialises allocation. It does not admit experiments, protect reset, or stop unrelated writers.
 
-Investigated coordination mechanisms:
+Coordination approach:
 
-- Event-row `FOR UPDATE` held for the experiment: rejected, because it would block the experiment’s own allocations.
-- Transaction-level advisory lock: rejected, because it cannot span the experiment.
-- Session-level advisory lock: rejected as the admission authority, because PostgreSQL releases it when the orchestrator session ends, including ungraceful disconnect, while other instances may still be allocating.
-- Durable PostgreSQL admission record: recommended. Short transactions change admission state. Allocation transactions do not hold that record.
+- PostgreSQL admission state is the shared coordination authority.
+- Admission transitions are atomic conditional state changes. At most one concurrent starter can move `idle` to `admitted`.
+- Any operation that can mutate demonstration inventory or experiment evidence participates in that protocol at the mutation point, not by an earlier observation alone.
+- Direct reservation allocation, experiment reservation allocation, ordinary reset, and experiment start each re-validate admission as part of the conflicting work.
+- Admission coordination uses short transactions. It does not hold the event-row allocation lock, and it does not hold a coordination lock across the admitted experiment’s reservation transactions.
 
-Recommended admission states:
+Guarantees:
 
-- `idle`: a new experiment or explicit reset may proceed
-- `admitted`: one experiment owns the demonstration; reset, overlapping starts, and unrelated reservation writes are refused
-- `blocked`: orchestration was interrupted or at least one issued request remains uncertain; the same refusals apply
+- Concurrent experiment starts cannot both acquire admission.
+- Ordinary reset cannot proceed from a stale idle observation.
+- A direct reservation either completes while admission remains idle, or is refused. It cannot commit after an experiment has acquired admission.
+- An experiment reservation allocates only while its run remains the currently admitted run and orchestration authority remains valid.
+- Reset-at-start happens only after admission has been acquired. If reset or run creation then fails, admission does not return to `idle`. The demonstration remains `admitted` or becomes `blocked`, and the failure is reported honestly. Reservation requests are not issued unless the run exists under owned admission.
+- Release to `idle` occurs only when the orchestrator has stopped issuing requests and every issued request has an authoritative outcome.
 
-Acquire, reset-at-start, and run creation occur under admission. Release to `idle` occurs only when the orchestrator has stopped issuing requests and every issued request has an authoritative outcome.
+Admission states:
 
-If orchestration terminates unexpectedly, admission remains `admitted` or becomes `blocked`. A new experiment or reset must not silently proceed.
+- `idle`: a new experiment or ordinary reset may proceed
+- `admitted`: one experiment owns the demonstration; ordinary reset, overlapping starts, and unrelated reservation writes are refused
+- `blocked`: orchestration reported interruption or at least one issued request remains uncertain; the same refusals apply
 
-Recommended restoration from `blocked`: explicit human demonstration reset after the API processes that could still allocate have been stopped. Ordinary restart does not restore admission. No automatic recovery workflow.
+If orchestration terminates unexpectedly, admission remains `admitted` or becomes `blocked`. Automatic crash detection is not required. A new experiment or ordinary reset must not silently proceed.
 
-CLI, Compose, UI reset, and experiment-start reset all consult the same admission authority.
+Successful experiment reservations remain associated with the admitted run. Reconciliation remains authoritative against PostgreSQL and is meaningful because admission excludes conflicting writers for the run.
 
-Successful experiment reservations remain associated with the admitted `experiment_run_id`. Reconciliation remains authoritative against PostgreSQL and is meaningful because admission excludes conflicting writers for the run.
+### Exceptional restoration
+
+Accepted architecture. Not yet implemented.
+
+Ordinary reset and exceptional restoration are distinct.
+
+Ordinary reset:
+
+- Allowed only from `idle`
+- Restores known demonstration conditions
+- Leaves admission `idle`
+- Refused while admission is `admitted` or `blocked`
+- Used by “Start another experience”, CLI reset and Compose reset when the demonstration is idle
+
+Exceptional restoration:
+
+- Distinct explicit human procedure
+- Handles both interrupted `admitted` and `blocked`
+- Not performed by ordinary startup, restart, initialisation or ordinary reset
+
+Restoration is an explicit operator action. It is not performed by a running API request handler, because the allocating API processes must already be stopped.
+
+Restoration procedure:
+
+1. Stop every API process that can still allocate: Compose `api-1` and `api-2`, or the host API on the host path.
+2. Stopping those processes ends their database sessions. PostgreSQL then concludes outstanding reservation transactions by commit already completed, or by rollback of uncommitted work. After the processes are stopped, no Reserve API process remains able to allocate.
+3. Perform demonstration reset and invalidate the previous orchestration capability and admitted-run association.
+4. Return admission to `idle` only after that reset has completed.
+5. Restart the API processes.
+
+Stale experiment requests cannot affect restored inventory: after restoration the previous capability and run are no longer admitted, and handlers refuse them.
+
+PostgreSQL persistence is preserved. Restoration resets demonstration rows. It does not delete the database volume or treat ordinary restart as reset.
+
+If restoration fails or is interrupted, admission remains non-idle. Inventory is not treated as restored, and ordinary reset remains refused. The failure is reported honestly. The human may retry the same restoration procedure. No automatic recovery workflow is introduced.
+
+CLI, Compose and UI ordinary reset all consult the same admission authority and cannot bypass `admitted` or `blocked`.
 
 ### Standard and VIP sequencing under HTTP demand
 
-Proposed. Not governing until accepted.
+Accepted architecture. Not yet implemented.
 
 Standard: the orchestrator issues personal and generated HTTP reservation requests without a completion barrier favouring the visitor. Concurrent admission remains genuine. No guaranteed fairness or arrival order is claimed.
 
@@ -358,7 +409,7 @@ If the personal VIP request outcome is uncertain, generated competitors are not 
 
 ### Failure, retry and readiness
 
-Proposed. Not governing until accepted.
+Accepted architecture. Not yet implemented.
 
 - Liveness remains distinct from readiness.
 - nginx open-source distribution can use passive upstream failure detection. Active HTTP readiness checks are not claimed.
@@ -372,24 +423,28 @@ Proposed. Not governing until accepted.
 
 ### Instance identity and evidence
 
-Proposed. Not governing until accepted.
+Accepted architecture. Not yet implemented.
 
-Each API process has a stable identity for its lifetime, such as an injected instance identifier. Reservation responses include the identity of the process that handled the request.
+Configured service identity, such as `api-1`, `api-2` or the host API, names the intended process slot. Process-lifetime identity names the actual running process that handled a request. A restarted `api-1` is the same configured service and a different process lifetime.
+
+Reservation responses include the handling process-lifetime identity. Configured service identity may be shown as operational context. Participation counts and “more than one instance participated” claims use process-lifetime identities actually returned.
 
 Completed-run engineering evidence may show:
 
 - that reservation requests were independent HTTP requests
-- handling-instance identities actually returned
-- request counts attributed to each instance only from those responses
-- whether more than one instance participated
+- handling process-lifetime identities actually returned
+- request counts attributed to each process only from those responses
+- whether more than one process participated
 - processed requests, successful allocations, authoritative refusals, and uncertain outcomes as distinct measurements
 - recorded booking policy, inventory and reconciliation
 
-Do not assume even distribution. Do not attribute a request without supporting execution evidence. Bind evidence to the completed run and its accepted conditions.
+An uncertain request with no usable handler response is not attributed to an instance. Do not assume even distribution. Bind evidence to the completed run and its accepted conditions.
+
+nginx passive distribution does not claim that traffic was sent only to ready instances.
 
 ### Formal verification correspondence
 
-Proposed assessment. The existing finite allocation model and claim boundary remain.
+Accepted assessment. The existing finite allocation model and claim boundary remain. Not yet reassessed against a distributed implementation.
 
 If every instance continues to insert reservations only through the current allocator, with the same transaction, event-row lock, rollback and refusal semantics, represented allocation behaviour is unchanged. Instance count, nginx routing, orchestration, admission and VIP sequencing remain outside the model.
 
@@ -401,7 +456,7 @@ No new formal verification capability is proposed.
 
 ### Distributed verification expectations
 
-Proposed. Not proof already established.
+Accepted verification expectations. Not yet established as implementation evidence.
 
 This capability would need evidence of:
 
@@ -411,12 +466,20 @@ This capability would need evidence of:
 - shared inventory under oversubscribed demand
 - preserved standard and VIP semantics
 - VIP uncertainty not releasing competitors
-- exclusive admission and reset refusal while admitted or blocked
-- refusal of conflicting direct reservation activity during admission
+- simultaneous competing experiment starts, with only one acquiring admission
+- reset racing with admission acquisition
+- direct reservation activity racing with experiment admission
+- delayed or invalid experiment requests refused after authority or admission no longer holds
+- exclusive admission and ordinary-reset refusal while admitted or blocked
+- orchestrator interruption leaving admission held
+- safe exceptional restoration from interrupted `admitted` and `blocked` states
+- ordinary restart and initialisation preserving admission protection
+- restoration failure remaining operationally honest
 - honest incomplete outcomes after instance or orchestrator failure
 - absence of automatic reservation POST replay
-- persistence, readiness, host-path preservation
+- uncertain requests not attributed to instances without execution evidence
+- persistence, readiness, host-path preservation, test isolation
 - formal verification command and correspondence review
 
-Deferred production reliability expectations remain out of this proof: retries, idempotency, durable recovery, active readiness-aware routing, and AWS operation.
+Deferred production reliability expectations remain out of this proof: retries, idempotency, durable recovery, automatic crash detection, active readiness-aware routing, and AWS operation. No new formal verification model is authorised.
 
