@@ -10,6 +10,7 @@ export function summariseOutcomes(outcomes: ExperimentRequestOutcome[]) {
     (o) => o.status === 'rejected' && o.reason === 'invalid_quantity',
   )
   const errors = outcomes.filter((o) => o.status === 'error')
+  const uncertain = outcomes.filter((o) => o.status === 'uncertain')
 
   return {
     requestCount: outcomes.length,
@@ -18,6 +19,7 @@ export function summariseOutcomes(outcomes: ExperimentRequestOutcome[]) {
     availabilityRejectionCount: rejectedAvailability.length,
     invalidQuantityRejectionCount: rejectedInvalid.length,
     unexpectedErrorCount: errors.length,
+    uncertainOutcomeCount: uncertain.length,
   }
 }
 

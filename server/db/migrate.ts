@@ -41,5 +41,13 @@ export async function migrate(): Promise<void> {
 
     CREATE INDEX IF NOT EXISTS reservations_experiment_run_id_idx
       ON reservations (experiment_run_id);
+
+    CREATE TABLE IF NOT EXISTS demo_admission (
+      event_id TEXT PRIMARY KEY REFERENCES events(id),
+      state TEXT NOT NULL CHECK (state IN ('idle', 'admitted', 'blocked')),
+      experiment_run_id UUID REFERENCES experiment_runs(id),
+      capability_hash TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `)
 }

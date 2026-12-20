@@ -21,11 +21,12 @@
     "dev:server": "node --env-file=.env --import tsx --watch server/index.ts",
     "build": "run-s build:client build:server",
     "build:client": "vite build",
-    "build:server": "esbuild --packages=external --platform=node --format=esm --outfile=dist/server.js --bundle server/index.ts && esbuild --packages=external --platform=node --format=esm --outfile=dist/init-db.js --bundle scripts/init-db.ts && esbuild --packages=external --platform=node --format=esm --outfile=dist/reset-db.js --bundle scripts/reset-db.ts",
+    "build:server": "esbuild --packages=external --platform=node --format=esm --outfile=dist/server.js --bundle server/index.ts && esbuild --packages=external --platform=node --format=esm --outfile=dist/init-db.js --bundle scripts/init-db.ts && esbuild --packages=external --platform=node --format=esm --outfile=dist/reset-db.js --bundle scripts/reset-db.ts && esbuild --packages=external --platform=node --format=esm --outfile=dist/restore-db.js --bundle scripts/restore-db.ts",
     "db:up": "docker compose up -d db --wait",
     "db:down": "docker compose down",
     "db:init": "node --env-file=.env --import tsx scripts/init-db.ts",
     "db:reset": "node --env-file=.env --import tsx scripts/reset-db.ts",
+    "db:restore": "node --env-file=.env --import tsx scripts/restore-db.ts",
     "typecheck": "tsc --noEmit",
     "verify:allocation": "bash scripts/verify-allocation.sh",
     "format": "prettier -w '**/*.{js,jsx,ts,tsx}'"

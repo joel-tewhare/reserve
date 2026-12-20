@@ -1,6 +1,6 @@
 import type pg from 'pg'
 import { pool } from '../db/pool.ts'
-import { DEMO_EVENT_ID } from '../db/seed.ts'
+import { DEMO_EVENT_ID } from '../db/demo-event.ts'
 import type { EventInventory } from './types.ts'
 
 export async function getEventInventory(

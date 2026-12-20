@@ -1,5 +1,5 @@
 import { pool } from './pool.ts'
-import { DEMO_EVENT_ID } from './seed.ts'
+import { DEMO_EVENT_ID } from './demo-event.ts'
 
 export async function checkReadiness(): Promise<boolean> {
   try {
@@ -40,6 +40,25 @@ export async function checkReadiness(): Promise<boolean> {
       FROM reservations
       LIMIT 0
     `)
+
+    const admission = await pool.query<{
+      event_id: string
+      state: string
+    }>(
+      `
+        SELECT event_id, state, experiment_run_id, capability_hash, updated_at
+        FROM demo_admission
+        WHERE event_id = $1
+      `,
+      [DEMO_EVENT_ID],
+    )
+    if (admission.rowCount !== 1) {
+      return false
+    }
+    const state = admission.rows[0]?.state
+    if (state !== 'idle' && state !== 'admitted' && state !== 'blocked') {
+      return false
+    }
 
     return true
   } catch {

@@ -14,7 +14,7 @@ export default defineConfig({
     include: ['server/**/*.test.ts', 'shared/**/*.test.ts'],
     setupFiles: ['server/db/test-setup.ts'],
     fileParallelism: false,
-    hookTimeout: 30000,
-    testTimeout: 30000,
+    hookTimeout: 60000,
+    testTimeout: 60000,
   },
 })

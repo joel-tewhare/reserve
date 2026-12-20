@@ -40,13 +40,13 @@ The committed total is a variable. It is not defined as the sum of contributions
 
 These are assumptions about the current program. The model does not prove them.
 
-1. Every availability decision and every reservation insert for an event run in one transaction that holds `SELECT … FOR UPDATE` on that event row from the capacity read through the insert or the decision not to insert. See `allocateWithClient` in `server/domain/allocation.ts` and `withTransaction` in `server/db/pool.ts`.
+1. Every availability decision and every reservation insert for an event run in one transaction that holds `SELECT … FOR UPDATE` on that event row from the capacity read through the insert or the decision not to insert. See `allocateWithClient` in `server/domain/allocation.ts` and `withTransaction` in `server/db/pool.ts`. Production HTTP reservation paths first take a demonstration-admission lock on that same client, then call `allocateWithClient`. Admission locking is outside this model.
 2. Every application insert into `reservations` goes through that function. The schema does not forbid another writer. `server/db/migrate.ts` checks `capacity >= 0` and `quantity > 0`. It does not check that the sum of reservation quantities stays within capacity.
 3. The row lock is held until commit or rollback, and the next locker observes committed reservation rows. The code never sets the isolation level. PostgreSQL’s default for this session is READ COMMITTED.
 4. A throw inside the transaction callback rolls back. A refusal inserts no row and then commits that read-only transaction. An invalid quantity returns before the lock.
-5. Capacity stays constant during a modelled run. The demo capacity in `server/db/seed.ts` is 100. The model’s capacity is 2. The result is for this configuration, not for every capacity, including 100.
+5. Capacity stays constant during a modelled run. The demo capacity in `server/db/seed.ts` is 100. Ordinary reset and initialisation do not change capacity while demonstration admission is `admitted` or `blocked`. The model’s capacity is 2. The result is for this configuration, not for every capacity, including 100.
 
-Booking policy does not enter the allocator. Standard shuffle and VIP-first sequencing only choose which call to `allocateReservation` runs next. Those policies are already covered, for the safety properties, by nondeterministic choice of the next request. VIP precedence, shuffle fairness, liveness, and lost HTTP responses are not in the model.
+Booking policy does not enter the allocator. Standard shuffle and VIP-first sequencing only choose which HTTP reservation request is issued next. Those policies are already covered, for the safety properties, by nondeterministic choice of the next request. VIP precedence, shuffle fairness, liveness, HTTP entry, nginx routing, demonstration admission and lost HTTP responses are not in the model.
 
 Reassess this correspondence before treating a previous TLC success as evidence about the program if transaction boundaries, locking, reservation writers, rollback behaviour, or capacity assumptions change.
 

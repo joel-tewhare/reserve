@@ -586,6 +586,19 @@ function PersonalOutcome({
     )
   }
 
+  if (outcome.status === 'uncertain') {
+    return (
+      <div className="callout callout--uncertain outcome-hero">
+        <h2>Your booking outcome is uncertain</h2>
+        <p>
+          We did not receive an authoritative personal reservation result. This
+          is not proof that tickets were or were not allocated.
+        </p>
+        {vipNote}
+      </div>
+    )
+  }
+
   if (outcome.status === 'rejected') {
     return (
       <div className="callout outcome-hero">
@@ -689,6 +702,42 @@ function EngineeringEvidence({ run }: { run: ExperimentResult }) {
             <dt>Your reservation id</dt>
             <dd className="mono">{run.personalOutcome.reservationId}</dd>
           </div>
+        )}
+        {run.evidence && (
+          <>
+            <div>
+              <dt>Independent HTTP reservation requests</dt>
+              <dd>{run.evidence.independentHttpRequests ? 'yes' : 'no'}</dd>
+            </div>
+            <div>
+              <dt>Issued reservation requests</dt>
+              <dd>{run.evidence.issuedRequestCount}</dd>
+            </div>
+            <div>
+              <dt>Authoritative outcomes</dt>
+              <dd>{run.evidence.authoritativeOutcomeCount}</dd>
+            </div>
+            <div>
+              <dt>Uncertain outcomes</dt>
+              <dd>{run.evidence.uncertainOutcomeCount}</dd>
+            </div>
+            <div>
+              <dt>Participating process identities</dt>
+              <dd className="mono">
+                {run.evidence.processIdentities.join(', ') || 'none returned'}
+              </dd>
+            </div>
+            <div>
+              <dt>More than one process participated</dt>
+              <dd>
+                {run.evidence.moreThanOneProcessParticipated ? 'yes' : 'no'}
+              </dd>
+            </div>
+            <div>
+              <dt>Configured service identities observed</dt>
+              <dd>{run.evidence.serviceIdentities.join(', ') || 'none'}</dd>
+            </div>
+          </>
         )}
       </dl>
       <div className={guaranteesHeld ? 'callout callout--ok' : 'callout callout--error'}>

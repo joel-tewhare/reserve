@@ -96,4 +96,4 @@ Out:
 
 ## Open questions
 
-None. The refined architectural contracts are accepted for planning. They are not yet implemented.
+None. The refined architectural contracts are accepted and implemented. Closeout is recorded in `docs/closeouts/distributed-application-execution.md`.

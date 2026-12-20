@@ -1,8 +1,10 @@
 import express from 'express'
 import eventRoutes from './routes/events.ts'
 import reservationRoutes from './routes/reservations.ts'
+import experimentReservationRoutes from './routes/experiment-reservations.ts'
 import experimentRoutes from './routes/experiments.ts'
 import { checkReadiness } from './db/readiness.ts'
+import './runtime/identity.ts'
 
 const server = express()
 
@@ -23,6 +25,7 @@ server.get('/api/v1/ready', async (_req, res) => {
 
 server.use('/api/v1/events', eventRoutes)
 server.use('/api/v1/reservations', reservationRoutes)
+server.use('/api/v1/experiments/reservations', experimentReservationRoutes)
 server.use('/api/v1/experiments', experimentRoutes)
 
 server.use(

@@ -28,7 +28,7 @@ services:
         condition: service_healthy
     restart: 'no'
 
-  api:
+  api-1:
     build:
       context: .
       dockerfile: Dockerfile.api
@@ -36,8 +36,33 @@ services:
     environment:
       DATABASE_URL: postgres://reserve:reserve@db:5432/reserve
       PORT: '3000'
-    ports:
-      - '127.0.0.1:3000:3000'
+      SERVICE_IDENTITY: api-1
+      RESERVATION_HTTP_BASE: http://web/api/v1
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/v1/ready').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  api-2:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: reserve-api
+    environment:
+      DATABASE_URL: postgres://reserve:reserve@db:5432/reserve
+      PORT: '3000'
+      SERVICE_IDENTITY: api-2
+      RESERVATION_HTTP_BASE: http://web/api/v1
     depends_on:
       db-init:
         condition: service_completed_successfully
@@ -60,7 +85,9 @@ services:
     ports:
       - '127.0.0.1:8080:80'
     depends_on:
-      api:
+      api-1:
+        condition: service_healthy
+      api-2:
         condition: service_healthy
 
 volumes:
